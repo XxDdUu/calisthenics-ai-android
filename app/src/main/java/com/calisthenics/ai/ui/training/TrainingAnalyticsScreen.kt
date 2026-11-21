@@ -83,12 +83,12 @@ fun TrainingAnalyticsScreen(
         containerColor = Ink
     ) { padding ->
         when {
-            state.isLoading && state.overview == null -> {
+            state.isLoading && state.overview == null && state.weekly == null && state.weeklyMuscleMap == null -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
                     CircularProgressIndicator(color = Accent)
                 }
             }
-            state.overview == null && state.weekly == null -> {
+            state.overview == null && state.weekly == null && state.weeklyMuscleMap == null -> {
                 EmptyState(
                     title = stringResource(R.string.loc_analytics_unavailable),
                     body = state.error ?: stringResource(R.string.loc_failed_analytics_unlock),
@@ -323,6 +323,24 @@ fun TrainingAnalyticsScreen(
                                 }
                             }
                         }
+                    }
+
+                    // Weekly Muscle Map Section
+                    item(key = "weekly_muscle_map") {
+                        WeeklyMuscleMapSection(
+                            muscleMap = state.weeklyMuscleMap,
+                            isLoading = state.isLoadingMuscleMap,
+                            errorMessage = state.muscleMapError,
+                            selectedWeekOffset = state.selectedWeekOffset,
+                            selectedMuscle = state.selectedMuscle,
+                            viewMode = state.muscleViewMode,
+                            contributionFilter = state.contributionFilter,
+                            onWeekOffsetSelected = viewModel::selectWeekOffset,
+                            onMuscleSelected = viewModel::selectMuscle,
+                            onViewModeChange = viewModel::setMuscleViewMode,
+                            onContributionFilterChange = viewModel::setContributionFilter,
+                            onRetry = viewModel::retryMuscleMap
+                        )
                     }
 
                     // Personal Records Section

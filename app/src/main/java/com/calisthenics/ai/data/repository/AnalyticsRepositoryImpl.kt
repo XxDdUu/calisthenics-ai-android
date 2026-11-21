@@ -27,6 +27,14 @@ class AnalyticsRepositoryImpl @Inject constructor(
         api.getTrainingInsights()
     }
 
+    override suspend fun getWeeklyMuscleMap(weekOffset: Int): Result<WeeklyMuscleAnalyticsDto> = runCatching {
+        api.getWeeklyMuscleMap(weekOffset)
+    }
+
+    override suspend fun getMuscleTaxonomy(): Result<List<MuscleGroupDto>> = runCatching {
+        api.getMuscleTaxonomy()
+    }
+
     override suspend fun getExerciseHistory(exerciseId: Long): Result<List<ExerciseHistorySessionDto>> = runCatching {
         api.getExerciseHistory(exerciseId)
     }

@@ -11,20 +11,30 @@ import com.calisthenics.ai.domain.model.AiWorkoutSessionPreview
 import com.calisthenics.ai.domain.model.WorkoutDayOfWeek
 import com.calisthenics.ai.domain.model.WorkoutSplitType
 
-fun AiWorkoutPlanPreviewDto.toDomain(): AiWorkoutPlanPreview {
+fun AiWorkoutPlanPreviewDto.toDomain(): AiWorkoutPlanPreview = mapWithValidation("AI workout plan") {
+    val validPlanName = requireMappedNotBlank(
+        planName,
+        "planName",
+        "AI workout plan response is missing a plan name."
+    )
+    val rawSessions = requireMappedField(
+        sessions,
+        "sessions",
+        "AI workout plan response is missing workout sessions."
+    )
     val split = try {
         WorkoutSplitType.valueOf((splitType ?: "CUSTOM").uppercase())
     } catch (_: Exception) {
         WorkoutSplitType.CUSTOM
     }
 
-    return AiWorkoutPlanPreview(
-        planName = planName,
+    AiWorkoutPlanPreview(
+        planName = validPlanName,
         description = description,
         durationWeeks = durationWeeks ?: 4,
         startDate = startDate,
         splitType = split,
-        sessions = sessions.map { it.toDomain() },
+        sessions = rawSessions.safeMap { it.toDomain() },
         metadata = metadata?.toDomain() ?: AiWorkoutMetadata(
             modelUsed = "ai-planner",
             inputTokens = 0,
@@ -36,20 +46,40 @@ fun AiWorkoutPlanPreviewDto.toDomain(): AiWorkoutPlanPreview {
     )
 }
 
-fun AiWorkoutSessionPreviewDto.toDomain(): AiWorkoutSessionPreview {
-    val day = WorkoutDayOfWeek.fromName(dayOfWeek)
-    return AiWorkoutSessionPreview(
+fun AiWorkoutSessionPreviewDto.toDomain(): AiWorkoutSessionPreview = mapWithValidation("AI workout session") {
+    val rawDay = requireMappedNotBlank(
+        dayOfWeek,
+        "dayOfWeek",
+        "AI workout session is missing day of week."
+    )
+    val day = WorkoutDayOfWeek.fromName(rawDay)
+    val validTitle = title?.takeIf { it.isNotBlank() } ?: if (restDay) "Rest & Recovery" else day.name
+    val rawExercises = if (restDay) {
+        exercises
+    } else {
+        requireMappedField(
+            exercises,
+            "exercises",
+            "AI workout session '$validTitle' is missing exercises."
+        )
+    }
+    AiWorkoutSessionPreview(
         dayOfWeek = day,
-        title = title,
+        title = validTitle,
         isRestDay = restDay,
-        exercises = exercises.map { it.toDomain() }
+        exercises = rawExercises.safeMap { it.toDomain() }
     )
 }
 
-fun AiWorkoutExercisePreviewDto.toDomain(): AiWorkoutExercisePreview {
-    return AiWorkoutExercisePreview(
+fun AiWorkoutExercisePreviewDto.toDomain(): AiWorkoutExercisePreview = mapWithValidation("AI workout exercise") {
+    val validExerciseName = requireMappedNotBlank(
+        exerciseName,
+        "exerciseName",
+        "AI workout exercise is missing a name."
+    )
+    AiWorkoutExercisePreview(
         exerciseId = exerciseId,
-        exerciseName = exerciseName,
+        exerciseName = validExerciseName,
         exerciseCode = exerciseCode,
         category = category,
         sets = sets?.takeIf { it > 0 } ?: 3,

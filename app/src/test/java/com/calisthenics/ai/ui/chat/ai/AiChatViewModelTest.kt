@@ -6,8 +6,19 @@ import com.calisthenics.ai.domain.model.AiConversationDetail
 import com.calisthenics.ai.domain.model.AiConversationSummary
 import com.calisthenics.ai.domain.model.AiMessage
 import com.calisthenics.ai.domain.model.ClientProfile
+import com.calisthenics.ai.domain.model.ExercisePrescriptionValues
+import com.calisthenics.ai.domain.model.WorkoutPlanChangePreview
+import com.calisthenics.ai.domain.model.WorkoutPlanChangePreviewActionResult
+import com.calisthenics.ai.domain.model.WorkoutPlanOperationType
+import com.calisthenics.ai.domain.model.WorkoutPlanPreviewDayDiff
+import com.calisthenics.ai.domain.model.WorkoutPlanPreviewItem
+import com.calisthenics.ai.domain.model.WorkoutPlanPreviewStatus
 import com.calisthenics.ai.domain.repository.AiChatRepository
 import com.calisthenics.ai.domain.repository.ProfileRepository
+import com.calisthenics.ai.domain.repository.WorkoutPlanRepository
+import io.mockk.coVerify
+import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -43,7 +54,8 @@ class AiChatViewModelTest {
 
     private fun createViewModel(
         conversationId: Long? = null,
-        profileRepository: ProfileRepository? = null
+        profileRepository: ProfileRepository? = null,
+        workoutPlanRepository: WorkoutPlanRepository? = null
     ): AiChatViewModel {
         val map = mutableMapOf<String, Any>()
         if (conversationId != null) {
@@ -53,7 +65,63 @@ class AiChatViewModelTest {
         return AiChatViewModel(
             aiChatRepository = fakeRepository,
             profileRepository = profileRepository,
+            workoutPlanRepository = workoutPlanRepository,
             savedStateHandle = savedStateHandle
+        )
+    }
+
+    private fun samplePreview(
+        previewId: String = "prev-1",
+        status: WorkoutPlanPreviewStatus = WorkoutPlanPreviewStatus.PENDING,
+        revision: Int = 1,
+        sets: Int = 4,
+        supersedesPreviewId: String? = null
+    ): WorkoutPlanChangePreview {
+        return WorkoutPlanChangePreview(
+            previewId = previewId,
+            conversationId = 10L,
+            workoutPlanId = 50L,
+            workoutPlanName = "Push Pull Skills",
+            status = status,
+            revision = revision,
+            explanation = "Move Front Lever Raises from Monday to Tuesday and update to $sets sets × 10 reps · Rest 90s.",
+            supersedesPreviewId = supersedesPreviewId,
+            affectedDays = listOf(
+                WorkoutPlanPreviewDayDiff(
+                    dayId = 101L,
+                    dayOfWeek = "MONDAY",
+                    dayTitle = "Monday — PUSH",
+                    changes = listOf(
+                        WorkoutPlanPreviewItem(
+                            badge = "REMOVE",
+                            operationType = WorkoutPlanOperationType.MOVE_EXERCISE,
+                            exerciseId = 5L,
+                            exerciseName = "Front Lever Raises",
+                            previousSummary = "3 sets × 10 reps · Rest 90s",
+                            previousValues = ExercisePrescriptionValues(sets = 3, reps = 10, restSeconds = 90),
+                            detailText = "Moved to Tuesday"
+                        )
+                    )
+                ),
+                WorkoutPlanPreviewDayDiff(
+                    dayId = 102L,
+                    dayOfWeek = "TUESDAY",
+                    dayTitle = "Tuesday — PULL",
+                    changes = listOf(
+                        WorkoutPlanPreviewItem(
+                            badge = "ADD",
+                            operationType = WorkoutPlanOperationType.MOVE_EXERCISE,
+                            exerciseId = 5L,
+                            exerciseName = "Front Lever Raises",
+                            previousSummary = "3 sets × 10 reps · Rest 90s",
+                            proposedSummary = "$sets sets × 10 reps · Rest 90s",
+                            previousValues = ExercisePrescriptionValues(sets = 3, reps = 10, restSeconds = 90),
+                            proposedValues = ExercisePrescriptionValues(sets = sets, reps = 10, restSeconds = 90),
+                            detailText = "Moved from Monday"
+                        )
+                    )
+                )
+            )
         )
     }
 
@@ -242,13 +310,444 @@ class AiChatViewModelTest {
         assertEquals(2, state.messages.size)
         assertTrue(state.messages[1].actionCard is AiActionCard.ProfileUpdate)
     }
+
+    @Test
+    fun sendMessageWithWorkoutPlanUpdatedRefreshesWorkoutPlansCache() = runTest {
+        val mockPlanRepo: WorkoutPlanRepository = mockk(relaxed = true)
+        val vm = createViewModel(conversationId = 10L, workoutPlanRepository = mockPlanRepo)
+        advanceUntilIdle()
+
+        fakeRepository.nextSendMessageResult = Result.success(
+            AiMessage(
+                id = 201L,
+                conversationId = 10L,
+                role = "assistant",
+                content = "Added Front Lever Raises to Tuesday.",
+                intent = "WORKOUT_PLAN_UPDATE",
+                metadata = null,
+                actionCard = AiActionCard.WorkoutPlanUpdated(
+                    toolName = "add_exercise_to_workout",
+                    dayOfWeek = "TUESDAY",
+                    mutated = true,
+                    addedExercises = listOf("Front Lever Raises")
+                ),
+                createdAt = null
+            )
+        )
+
+        vm.sendMessage("Confirm.")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockPlanRepo.refreshWorkoutPlansCache() }
+    }
+
+    @Test
+    fun sendMessageWithNonMutatingWorkoutReplyDoesNotRefreshCache() = runTest {
+        val mockPlanRepo: WorkoutPlanRepository = mockk(relaxed = true)
+        val vm = createViewModel(conversationId = 10L, workoutPlanRepository = mockPlanRepo)
+        advanceUntilIdle()
+
+        fakeRepository.nextSendMessageResult = Result.success(
+            AiMessage(
+                id = 202L,
+                conversationId = 10L,
+                role = "assistant",
+                content = "Tuck Planche was not found on Tuesday.",
+                intent = "WORKOUT_PLAN_UPDATE",
+                metadata = null,
+                actionCard = AiActionCard.WorkoutPlanUpdated(
+                    toolName = "remove_exercise_from_workout",
+                    dayOfWeek = "TUESDAY",
+                    mutated = false
+                ),
+                createdAt = null
+            )
+        )
+
+        vm.sendMessage("Remove Tuck Planche from Tuesday")
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { mockPlanRepo.refreshWorkoutPlansCache() }
+    }
+
+    @Test
+    fun previewGenerationDoesNotRefreshCacheUntilExplicitConfirmation() = runTest {
+        val mockPlanRepo: WorkoutPlanRepository = mockk(relaxed = true)
+        val vm = createViewModel(conversationId = 10L, workoutPlanRepository = mockPlanRepo)
+        advanceUntilIdle()
+
+        val preview = samplePreview(previewId = "prev-a")
+        fakeRepository.nextSendMessageResult = Result.success(
+            AiMessage(
+                id = 301L,
+                conversationId = 10L,
+                role = "assistant",
+                content = "### Workout Plan Preview",
+                intent = "WORKOUT_PLAN_PREVIEW",
+                metadata = null,
+                actionCard = AiActionCard.WorkoutPlanChangePreviewCard(preview),
+                createdAt = null
+            )
+        )
+
+        vm.sendMessage("Move Front Lever Raises to Tuesday and make it 4 sets.")
+        advanceUntilIdle()
+
+        // Preview generated -> zero cache refresh / DB mutation!
+        coVerify(exactly = 0) { mockPlanRepo.refreshWorkoutPlansCache() }
+        val cardBeforeConfirm = vm.uiState.value.messages.last().actionCard as AiActionCard.WorkoutPlanChangePreviewCard
+        assertEquals(WorkoutPlanPreviewStatus.PENDING, cardBeforeConfirm.preview.status)
+
+        // Confirm via button -> updates card to CONFIRMED, appends summary, refreshes workout plan cache
+        fakeRepository.nextConfirmResult = Result.success(
+            WorkoutPlanChangePreviewActionResult(
+                success = true,
+                mutated = true,
+                verified = true,
+                stale = false,
+                code = "CONFIRMED",
+                message = "Workout Plan Updated & Verified!",
+                preview = preview.copy(status = WorkoutPlanPreviewStatus.CONFIRMED),
+                assistantMessage = AiMessage(
+                    id = 302L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "✅ Workout Plan Updated & Verified!",
+                    intent = "WORKOUT_PLAN_UPDATE",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanUpdated(mutated = true, previewId = "prev-a", verified = true),
+                    createdAt = null
+                )
+            )
+        )
+
+        vm.confirmWorkoutPreview("prev-a")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockPlanRepo.refreshWorkoutPlansCache() }
+        assertEquals(1, fakeRepository.confirmCalls.size)
+        val state = vm.uiState.value
+        assertNull(state.resolvingPreviewId)
+        val updatedCard = state.messages.first { it.id == 301L }.actionCard as AiActionCard.WorkoutPlanChangePreviewCard
+        assertEquals(WorkoutPlanPreviewStatus.CONFIRMED, updatedCard.preview.status)
+        assertTrue(state.messages.any { it.id == 302L && it.content.contains("Verified") })
+    }
+
+    @Test
+    fun confirmWorkoutPreviewPreventsDuplicateSubmissionsWhileInFlight() = runTest {
+        val mockPlanRepo: WorkoutPlanRepository = mockk(relaxed = true)
+        val preview = samplePreview(previewId = "prev-dup")
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Preview",
+            messages = listOf(
+                AiMessage(
+                    id = 401L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "### Workout Plan Preview",
+                    intent = "WORKOUT_PLAN_PREVIEW",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanChangePreviewCard(preview),
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+
+        val deferred = CompletableDeferred<Result<WorkoutPlanChangePreviewActionResult>>()
+        fakeRepository.deferredConfirmResult = deferred
+
+        val vm = createViewModel(conversationId = 10L, workoutPlanRepository = mockPlanRepo)
+        advanceUntilIdle()
+
+        vm.confirmWorkoutPreview("prev-dup")
+        testDispatcher.scheduler.runCurrent()
+        assertEquals("prev-dup", vm.uiState.value.resolvingPreviewId)
+
+        // Second rapid tap while first is in flight MUST be ignored!
+        vm.confirmWorkoutPreview("prev-dup")
+        testDispatcher.scheduler.runCurrent()
+        assertEquals(1, fakeRepository.confirmCalls.size)
+
+        deferred.complete(
+            Result.success(
+                WorkoutPlanChangePreviewActionResult(
+                    success = true,
+                    mutated = true,
+                    verified = true,
+                    stale = false,
+                    code = "CONFIRMED",
+                    preview = preview.copy(status = WorkoutPlanPreviewStatus.CONFIRMED)
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.resolvingPreviewId)
+        assertEquals(1, fakeRepository.confirmCalls.size)
+    }
+
+    @Test
+    fun cancelWorkoutPreviewDiscardsProposalAndPreservesHistoryWithoutMutatingPlan() = runTest {
+        val mockPlanRepo: WorkoutPlanRepository = mockk(relaxed = true)
+        val preview = samplePreview(previewId = "prev-cancel")
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Preview",
+            messages = listOf(
+                AiMessage(500L, 10L, "user", "Move Front Lever Raises to Tuesday.", null, null, null, null),
+                AiMessage(
+                    id = 501L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "### Workout Plan Preview",
+                    intent = "WORKOUT_PLAN_PREVIEW",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanChangePreviewCard(preview),
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+
+        fakeRepository.nextCancelResult = Result.success(
+            WorkoutPlanChangePreviewActionResult(
+                success = true,
+                mutated = false,
+                verified = false,
+                stale = false,
+                code = "CANCELLED",
+                message = "Cancelled the proposed workout plan changes.",
+                preview = preview.copy(status = WorkoutPlanPreviewStatus.CANCELLED),
+                assistantMessage = AiMessage(
+                    id = 502L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "Cancelled the proposed workout plan changes. Your workout plan remains unchanged.",
+                    intent = "WORKOUT_PLAN_PREVIEW",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanPreviewCancelled("prev-cancel", WorkoutPlanPreviewStatus.CANCELLED, "CANCELLED"),
+                    createdAt = null
+                )
+            )
+        )
+
+        val vm = createViewModel(conversationId = 10L, workoutPlanRepository = mockPlanRepo)
+        advanceUntilIdle()
+
+        vm.cancelWorkoutPreview("prev-cancel")
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { mockPlanRepo.refreshWorkoutPlansCache() }
+        val state = vm.uiState.value
+        assertEquals(3, state.messages.size) // original user + preview + cancellation notice intact
+        val card = state.messages[1].actionCard as AiActionCard.WorkoutPlanChangePreviewCard
+        assertEquals(WorkoutPlanPreviewStatus.CANCELLED, card.preview.status)
+    }
+
+    @Test
+    fun revisedPreviewFollowUpSupersedesEarlierPreviewWithoutMutatingPlan() = runTest {
+        val mockPlanRepo: WorkoutPlanRepository = mockk(relaxed = true)
+        val rev1 = samplePreview(previewId = "prev-r1", revision = 1, sets = 3)
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Preview",
+            messages = listOf(
+                AiMessage(
+                    id = 601L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "### Workout Plan Preview",
+                    intent = "WORKOUT_PLAN_PREVIEW",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanChangePreviewCard(rev1),
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+
+        val rev2 = samplePreview(previewId = "prev-r2", revision = 2, sets = 5, supersedesPreviewId = "prev-r1")
+        fakeRepository.nextSendMessageResult = Result.success(
+            AiMessage(
+                id = 603L,
+                conversationId = 10L,
+                role = "assistant",
+                content = "### Workout Plan Preview (Rev 2)",
+                intent = "WORKOUT_PLAN_PREVIEW",
+                metadata = null,
+                actionCard = AiActionCard.WorkoutPlanChangePreviewCard(rev2),
+                createdAt = null
+            )
+        )
+
+        val vm = createViewModel(conversationId = 10L, workoutPlanRepository = mockPlanRepo)
+        advanceUntilIdle()
+
+        vm.sendMessage("Make it 5 sets instead.")
+        advanceUntilIdle()
+
+        coVerify(exactly = 0) { mockPlanRepo.refreshWorkoutPlansCache() }
+        val state = vm.uiState.value
+        val oldCard = state.messages.first { it.id == 601L }.actionCard as AiActionCard.WorkoutPlanChangePreviewCard
+        val newCard = state.messages.first { it.id == 603L }.actionCard as AiActionCard.WorkoutPlanChangePreviewCard
+        assertEquals(WorkoutPlanPreviewStatus.CANCELLED, oldCard.preview.status)
+        assertEquals(WorkoutPlanPreviewStatus.PENDING, newCard.preview.status)
+        assertEquals(2, newCard.preview.revision)
+    }
+
+    @Test
+    fun stalePreviewRejectionRefreshesPlanCacheAndShowsFreshPreview() = runTest {
+        val mockPlanRepo: WorkoutPlanRepository = mockk(relaxed = true)
+        val stalePreview = samplePreview(previewId = "prev-stale")
+        val freshPreview = samplePreview(previewId = "prev-fresh", revision = 2)
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Preview",
+            messages = listOf(
+                AiMessage(
+                    id = 701L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "### Workout Plan Preview",
+                    intent = "WORKOUT_PLAN_PREVIEW",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanChangePreviewCard(stalePreview),
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+
+        fakeRepository.nextConfirmResult = Result.success(
+            WorkoutPlanChangePreviewActionResult(
+                success = false,
+                mutated = false,
+                verified = false,
+                stale = true,
+                code = "STALE_PREVIEW",
+                message = "Preview Outdated — refreshed below.",
+                preview = stalePreview.copy(status = WorkoutPlanPreviewStatus.FAILED, stale = true),
+                refreshedPreview = freshPreview,
+                assistantMessage = AiMessage(
+                    id = 702L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "⚠️ Preview Outdated\n\n### Workout Plan Preview (Rev 2)",
+                    intent = "WORKOUT_PLAN_PREVIEW",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanChangePreviewCard(freshPreview),
+                    createdAt = null
+                )
+            )
+        )
+
+        val vm = createViewModel(conversationId = 10L, workoutPlanRepository = mockPlanRepo)
+        advanceUntilIdle()
+
+        vm.confirmWorkoutPreview("prev-stale")
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) { mockPlanRepo.refreshWorkoutPlansCache() }
+        val state = vm.uiState.value
+        val oldCard = state.messages.first { it.id == 701L }.actionCard as AiActionCard.WorkoutPlanChangePreviewCard
+        assertEquals(WorkoutPlanPreviewStatus.FAILED, oldCard.preview.status)
+        assertTrue(oldCard.preview.stale)
+        val freshCard = state.messages.last().actionCard as AiActionCard.WorkoutPlanChangePreviewCard
+        assertEquals("prev-fresh", freshCard.preview.previewId)
+        assertEquals(WorkoutPlanPreviewStatus.PENDING, freshCard.preview.status)
+    }
+
+    @Test
+    fun selectingRecommendationsPromptsForWeekdayWhenMissingAndCreatesPreviewOnceSelected() = runTest {
+        val recsCard = AiActionCard.ExerciseRecommendations(
+            focusLabel = "Lower Body & Legs",
+            suggestedDayOfWeek = null,
+            recommendations = listOf(
+                com.calisthenics.ai.domain.model.AiExerciseRecommendation(exerciseId = 42L, name = "Bulgarian Split Squat"),
+                com.calisthenics.ai.domain.model.AiExerciseRecommendation(exerciseId = 43L, name = "Romanian Deadlift")
+            )
+        )
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Leg Recs",
+            messages = listOf(
+                AiMessage(
+                    id = 500L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "Recommended exercises:",
+                    intent = "EXERCISE_RECOMMENDATION",
+                    metadata = null,
+                    actionCard = recsCard,
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+        fakeRepository.conversations.add(
+            AiConversationSummary(10L, "Leg Recs", "Recommended", "assistant", null, null, 1)
+        )
+
+        val previewMsg = AiMessage(
+            id = 501L,
+            conversationId = 10L,
+            role = "assistant",
+            content = "### Workout Plan Preview",
+            intent = "WORKOUT_PLAN_PREVIEW",
+            metadata = null,
+            actionCard = AiActionCard.WorkoutPlanChangePreviewCard(samplePreview(previewId = "prev-rec-1")),
+            createdAt = null
+        )
+        fakeRepository.nextRecommendationPreviewResult = Result.success(previewMsg)
+
+        val vm = createViewModel(conversationId = 10L)
+        advanceUntilIdle()
+
+        vm.toggleRecommendationSelection(500L, 42L)
+        vm.toggleRecommendationSelection(500L, 43L)
+        assertEquals(setOf(42L, 43L), vm.uiState.value.selectedRecommendationIdsByMessage[500L])
+
+        // Attempting preview without weekday fails gracefully and asks user to choose a weekday
+        vm.createPreviewFromRecommendations(500L, recsCard)
+        advanceUntilIdle()
+        assertEquals(0, fakeRepository.recommendationPreviewCalls.size)
+        assertNotNull(vm.uiState.value.error)
+
+        // Choose Wednesday -> triggers preview call cleanly
+        vm.selectRecommendationWeekday(500L, "WEDNESDAY")
+        vm.createPreviewFromRecommendations(500L, recsCard)
+        advanceUntilIdle()
+
+        assertEquals(1, fakeRepository.recommendationPreviewCalls.size)
+        val (convId, exIds, dow) = fakeRepository.recommendationPreviewCalls[0]
+        assertEquals(10L, convId)
+        assertEquals(listOf(42L, 43L), exIds)
+        assertEquals("WEDNESDAY", dow)
+        assertNull(vm.uiState.value.error)
+        assertNull(vm.uiState.value.submittingRecommendationMessageId)
+        assertTrue(vm.uiState.value.messages.last().actionCard is AiActionCard.WorkoutPlanChangePreviewCard)
+    }
 }
 
 private class FakeAiChatRepository : AiChatRepository {
     val conversations = mutableListOf<AiConversationSummary>()
     val conversationDetails = mutableMapOf<Long, AiConversationDetail>()
     val deletedConversationIds = mutableListOf<Long>()
+    val confirmCalls = mutableListOf<Pair<Long, String>>()
+    val cancelCalls = mutableListOf<Pair<Long, String>>()
+    val recommendationPreviewCalls = mutableListOf<Triple<Long, List<Long>, String>>()
     var nextSendMessageResult: Result<AiMessage>? = null
+    var nextConfirmResult: Result<WorkoutPlanChangePreviewActionResult>? = null
+    var deferredConfirmResult: CompletableDeferred<Result<WorkoutPlanChangePreviewActionResult>>? = null
+    var nextCancelResult: Result<WorkoutPlanChangePreviewActionResult>? = null
+    var nextRecommendationPreviewResult: Result<AiMessage>? = null
 
     override suspend fun getConversations(): Result<List<AiConversationSummary>> {
         return Result.success(conversations)
@@ -310,5 +809,31 @@ private class FakeAiChatRepository : AiChatRepository {
 
     override suspend fun sendQuickMessage(message: String, timezone: String?): Result<AiMessage> {
         return sendMessage(10L, message, timezone)
+    }
+
+    override suspend fun confirmWorkoutPlanPreview(
+        conversationId: Long,
+        previewId: String
+    ): Result<WorkoutPlanChangePreviewActionResult> {
+        confirmCalls.add(conversationId to previewId)
+        deferredConfirmResult?.let { return it.await() }
+        return nextConfirmResult ?: Result.failure(IllegalStateException("No confirm stub set"))
+    }
+
+    override suspend fun cancelWorkoutPlanPreview(
+        conversationId: Long,
+        previewId: String
+    ): Result<WorkoutPlanChangePreviewActionResult> {
+        cancelCalls.add(conversationId to previewId)
+        return nextCancelResult ?: Result.failure(IllegalStateException("No cancel stub set"))
+    }
+
+    override suspend fun createRecommendationsPreview(
+        conversationId: Long,
+        exerciseIds: List<Long>,
+        dayOfWeek: String
+    ): Result<AiMessage> {
+        recommendationPreviewCalls.add(Triple(conversationId, exerciseIds, dayOfWeek))
+        return nextRecommendationPreviewResult ?: Result.failure(IllegalStateException("No rec preview stub set"))
     }
 }

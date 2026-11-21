@@ -19,6 +19,7 @@ interface WorkoutPlanRepository {
     // Emits when a plan is deleted or a coach relationship ends so active UI screens refresh Room/session caches immediately.
     val planCacheInvalidations: Flow<Unit> get() = emptyFlow()
     suspend fun invalidateCoachAssignedPlans() {}
+    suspend fun refreshWorkoutPlansCache() {}
     // Local Room Database / Offline observation methods
     fun observeCachedPlans(): Flow<List<UserWorkoutPlan>>
     fun observeCachedPlan(planId: Long): Flow<UserWorkoutPlan?>

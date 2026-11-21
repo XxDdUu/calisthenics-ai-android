@@ -64,6 +64,21 @@ interface WorkoutScheduleDao {
     @Query("DELETE FROM cached_workout_plan_exercises WHERE ownerUserId = :ownerUserId AND planId = :planId")
     suspend fun deleteExercisesForPlan(ownerUserId: Long, planId: Long)
 
+    @Query("DELETE FROM cached_workout_plan_exercises WHERE ownerUserId = :ownerUserId AND dayId = :dayId")
+    suspend fun deleteExercisesForDay(ownerUserId: Long, dayId: Long)
+
+    @Transaction
+    suspend fun replaceExercisesForDay(
+        ownerUserId: Long,
+        dayId: Long,
+        exercises: List<CachedWorkoutPlanExerciseEntity>
+    ) {
+        deleteExercisesForDay(ownerUserId, dayId)
+        if (exercises.isNotEmpty()) {
+            insertExercises(exercises)
+        }
+    }
+
     @Query("DELETE FROM cached_workout_plans WHERE ownerUserId = :ownerUserId AND id = :planId")
     suspend fun deletePlan(ownerUserId: Long, planId: Long)
 

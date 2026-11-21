@@ -5,8 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.calisthenics.ai.data.local.AccountSessionGuard
 import com.calisthenics.ai.data.local.AccountSessionManager
+import com.calisthenics.ai.domain.model.CanonicalMuscleId
 import com.calisthenics.ai.domain.model.Exercise
 import com.calisthenics.ai.domain.model.ExerciseCategory
+import com.calisthenics.ai.domain.model.ExerciseMuscleProfile
+import com.calisthenics.ai.domain.model.MuscleRegion
 import com.calisthenics.ai.domain.model.UserWorkoutPlan
 import com.calisthenics.ai.domain.model.UserWorkoutPlanDay
 import com.calisthenics.ai.domain.model.UserWorkoutPlanExercise
@@ -52,6 +55,8 @@ data class WorkoutPlanDetailsUiState(
     val catalogError: String? = null,
     val searchQuery: String = "",
     val selectedCategory: ExerciseCategory? = null,
+    val selectedMuscleFilter: CanonicalMuscleId? = null,
+    val selectedRegionFilter: MuscleRegion? = null,
     val selectedExerciseForAdd: Exercise? = null,
     // Configuration Fields
     val prescriptionType: ExercisePrescriptionType = ExercisePrescriptionType.REPETITIONS,
@@ -82,13 +87,32 @@ data class WorkoutPlanDetailsUiState(
             return dayExercises[dayId].orEmpty()
         }
 
+    val currentDayMuscleProfile: ExerciseMuscleProfile
+        get() {
+            val profiles = currentDayExercises.map { it.exercise.muscleProfile }
+            return ExerciseMuscleProfile.normalize(
+                primary = profiles.flatMap { it.primaryMuscles },
+                secondary = profiles.flatMap { it.secondaryMuscles }
+            )
+        }
+
     val filteredCatalogExercises: List<Exercise>
         get() = availableExercises.filter { exercise ->
+            val profile = exercise.muscleProfile
             val matchesQuery = searchQuery.isBlank() ||
-                    exercise.name.contains(searchQuery, ignoreCase = true) ||
-                    exercise.targetMuscles.contains(searchQuery, ignoreCase = true)
+                exercise.name.contains(searchQuery, ignoreCase = true) ||
+                exercise.targetMuscles.contains(searchQuery, ignoreCase = true) ||
+                exercise.secondaryMusclesText.contains(searchQuery, ignoreCase = true) ||
+                profile.allMuscles.any { it.displayName.contains(searchQuery, ignoreCase = true) }
             val matchesCategory = selectedCategory == null || exercise.category == selectedCategory
-            matchesQuery && matchesCategory
+            val matchesMuscle = selectedMuscleFilter == null || selectedMuscleFilter in profile.allMuscles
+            val matchesRegion = selectedRegionFilter == null ||
+                if (profile.primaryMuscles.isNotEmpty()) {
+                    profile.primaryMuscles.any { it.region == selectedRegionFilter }
+                } else {
+                    profile.secondaryMuscles.any { it.region == selectedRegionFilter }
+                }
+            matchesQuery && matchesCategory && matchesMuscle && matchesRegion
         }
 
     val parsedStartDate: java.time.LocalDate?
@@ -159,6 +183,17 @@ class WorkoutPlanDetailsViewModel @Inject constructor(
         sessionGuard.startObserving()
         loadPlanDetails()
         loadExerciseCatalog()
+        observePlanInvalidations()
+    }
+
+    private fun observePlanInvalidations() {
+        viewModelScope.launch {
+            runCatching { workoutPlanRepository.planCacheInvalidations }.getOrNull()?.collect {
+                if (planId > 0L) {
+                    loadPlanDetails()
+                }
+            }
+        }
     }
 
     fun loadPlanDetails() {
@@ -466,6 +501,8 @@ class WorkoutPlanDetailsViewModel @Inject constructor(
                 selectedExerciseForAdd = null,
                 searchQuery = "",
                 selectedCategory = null,
+                selectedMuscleFilter = null,
+                selectedRegionFilter = null,
                 prescriptionType = ExercisePrescriptionType.REPETITIONS,
                 setsInput = "3",
                 repsInput = "8",
@@ -487,6 +524,8 @@ class WorkoutPlanDetailsViewModel @Inject constructor(
                 selectedExerciseForAdd = assignment.exercise,
                 searchQuery = "",
                 selectedCategory = null,
+                selectedMuscleFilter = null,
+                selectedRegionFilter = null,
                 prescriptionType = pType,
                 setsInput = assignment.sets.toString(),
                 repsInput = assignment.reps?.toString().orEmpty(),
@@ -527,6 +566,10 @@ class WorkoutPlanDetailsViewModel @Inject constructor(
                 isAddExerciseSheetOpen = false,
                 assignmentToEdit = null,
                 selectedExerciseForAdd = null,
+                searchQuery = "",
+                selectedCategory = null,
+                selectedMuscleFilter = null,
+                selectedRegionFilter = null,
                 validationError = null
             )
         }
@@ -539,6 +582,23 @@ class WorkoutPlanDetailsViewModel @Inject constructor(
     fun onCategoryFilterSelected(category: ExerciseCategory?) {
         _uiState.update {
             it.copy(selectedCategory = if (it.selectedCategory == category) null else category)
+        }
+    }
+
+    fun onMuscleFilterSelected(muscle: CanonicalMuscleId?) {
+        _uiState.update {
+            it.copy(selectedMuscleFilter = if (it.selectedMuscleFilter == muscle) null else muscle)
+        }
+    }
+
+    fun onRegionFilterSelected(region: MuscleRegion?) {
+        _uiState.update {
+            val nextRegion = if (it.selectedRegionFilter == region) null else region
+            val clearMuscle = nextRegion != null && it.selectedMuscleFilter?.region != nextRegion
+            it.copy(
+                selectedRegionFilter = nextRegion,
+                selectedMuscleFilter = if (clearMuscle) null else it.selectedMuscleFilter
+            )
         }
     }
 

@@ -7,6 +7,10 @@ interface AnalyticsRepository {
     suspend fun getWeeklyAnalytics(): Result<WeeklyAnalyticsDto>
     suspend fun getMonthlyAnalytics(yearMonth: String? = null): Result<MonthlyAnalyticsDto>
     suspend fun getTrainingInsights(): Result<TrainingInsightsDto>
+    suspend fun getWeeklyMuscleMap(weekOffset: Int = 0): Result<WeeklyMuscleAnalyticsDto> =
+        Result.failure(UnsupportedOperationException("Weekly muscle map not implemented"))
+    suspend fun getMuscleTaxonomy(): Result<List<MuscleGroupDto>> =
+        Result.failure(UnsupportedOperationException("Muscle taxonomy not implemented"))
     suspend fun getExerciseHistory(exerciseId: Long): Result<List<ExerciseHistorySessionDto>>
     suspend fun getExerciseProgress(exerciseId: Long, filter: String? = null): Result<ExerciseProgressDto>
     suspend fun getExerciseRecords(exerciseId: Long): Result<List<PersonalRecordDto>>
@@ -62,6 +66,10 @@ internal object NoOpAnalyticsRepository : AnalyticsRepository {
         Result.failure(UnsupportedOperationException())
     override suspend fun getTrainingInsights(): Result<TrainingInsightsDto> =
         Result.failure(UnsupportedOperationException())
+    override suspend fun getWeeklyMuscleMap(weekOffset: Int): Result<WeeklyMuscleAnalyticsDto> =
+        Result.failure(UnsupportedOperationException())
+    override suspend fun getMuscleTaxonomy(): Result<List<MuscleGroupDto>> =
+        Result.success(emptyList())
     override suspend fun getExerciseHistory(exerciseId: Long): Result<List<ExerciseHistorySessionDto>> =
         Result.success(emptyList())
     override suspend fun getExerciseProgress(exerciseId: Long, filter: String?): Result<ExerciseProgressDto> =

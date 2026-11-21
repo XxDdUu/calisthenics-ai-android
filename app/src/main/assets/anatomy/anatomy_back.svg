@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 840" width="400" height="840">
+  <g id="body_silhouette">
+    <path id="body_outline" fill="#1E242B" stroke="#3B4552" stroke-width="2" d="M 200.0 26.0 C 182.0 26.0 172.0 39.0 172.0 59.0 C 169.0 64.0 169.0 76.0 173.0 82.0 C 175.0 94.0 180.0 103.0 182.0 110.0 C 182.0 120.0 178.0 128.0 170.0 134.0 C 155.0 142.0 135.0 147.0 115.0 153.0 C 100.0 158.0 93.0 172.0 92.0 190.0 C 90.0 214.0 83.0 250.0 75.0 286.0 C 65.0 315.0 59.0 346.0 57.0 396.0 C 50.0 412.0 49.0 434.0 53.0 449.0 C 56.0 456.0 62.0 455.0 65.0 446.0 C 67.0 454.0 73.0 452.0 74.0 439.0 C 75.0 428.0 82.0 425.0 83.0 418.0 C 83.0 410.0 78.0 403.0 77.0 395.0 C 87.0 364.0 102.0 332.0 107.0 296.0 C 115.0 272.0 122.0 248.0 128.0 225.0 C 132.0 248.0 138.0 282.0 142.0 322.0 C 141.0 346.0 134.0 374.0 130.0 404.0 C 126.0 444.0 126.0 492.0 133.0 540.0 C 137.0 568.0 140.0 586.0 142.0 604.0 C 140.0 622.0 135.0 652.0 137.0 682.0 C 140.0 714.0 150.0 744.0 156.0 772.0 C 150.0 788.0 139.0 800.0 139.0 808.0 C 139.0 814.0 154.0 816.0 171.0 813.0 C 178.0 811.0 180.0 804.0 176.0 794.0 C 174.0 785.0 172.0 778.0 172.0 772.0 C 176.0 744.0 184.0 710.0 184.0 672.0 C 184.0 644.0 181.0 620.0 180.0 604.0 C 182.0 568.0 186.0 520.0 192.0 472.0 C 195.0 452.0 197.0 440.0 200.0 434.0 C 203.0 440.0 205.0 452.0 208.0 472.0 C 214.0 520.0 218.0 568.0 220.0 604.0 C 219.0 620.0 216.0 644.0 216.0 672.0 C 216.0 710.0 224.0 744.0 228.0 772.0 C 228.0 778.0 226.0 785.0 224.0 794.0 C 220.0 804.0 222.0 811.0 229.0 813.0 C 246.0 816.0 261.0 814.0 261.0 808.0 C 261.0 800.0 250.0 788.0 244.0 772.0 C 250.0 744.0 260.0 714.0 263.0 682.0 C 265.0 652.0 260.0 622.0 258.0 604.0 C 260.0 586.0 263.0 568.0 267.0 540.0 C 274.0 492.0 274.0 444.0 270.0 404.0 C 266.0 374.0 259.0 346.0 258.0 322.0 C 262.0 282.0 268.0 248.0 272.0 225.0 C 278.0 248.0 285.0 272.0 293.0 296.0 C 298.0 332.0 313.0 364.0 323.0 395.0 C 322.0 403.0 317.0 410.0 317.0 418.0 C 318.0 425.0 325.0 428.0 326.0 439.0 C 327.0 452.0 333.0 454.0 335.0 446.0 C 338.0 455.0 344.0 456.0 347.0 449.0 C 351.0 434.0 350.0 412.0 343.0 396.0 C 341.0 346.0 335.0 315.0 325.0 286.0 C 317.0 250.0 310.0 214.0 308.0 190.0 C 307.0 172.0 300.0 158.0 285.0 153.0 C 265.0 147.0 245.0 142.0 230.0 134.0 C 222.0 128.0 218.0 120.0 218.0 110.0 C 220.0 103.0 225.0 94.0 227.0 82.0 C 231.0 76.0 231.0 64.0 228.0 59.0 C 228.0 39.0 218.0 26.0 200.0 26.0 Z"/>
+    <path id="anatomical_guides" fill="none" stroke="#2D3642" stroke-width="1" d="M 182.0 96.0 C 190.0 102.0 210.0 102.0 218.0 96.0 M 200.0 116.0 L 200.0 376.0 M 131.0 164.0 C 148.0 166.0 164.0 174.0 173.0 190.0 M 269.0 164.0 C 252.0 166.0 236.0 174.0 227.0 190.0 M 173.0 194.0 C 170.0 214.0 162.0 230.0 151.0 238.0 M 227.0 194.0 C 230.0 214.0 238.0 230.0 249.0 238.0 M 144.0 354.0 C 164.0 356.0 182.0 364.0 196.0 374.0 M 256.0 354.0 C 236.0 356.0 218.0 364.0 204.0 374.0 M 145.0 605.0 C 155.0 600.0 167.0 600.0 177.0 605.0 M 255.0 605.0 C 245.0 600.0 233.0 600.0 223.0 605.0 M 162.0 736.0 L 163.0 784.0 M 238.0 736.0 L 237.0 784.0"/>
+  </g>
+  <g id="muscles_layer">
+    <g id="muscle_upper_trapezius" data-muscle-id="upper_trapezius">
+      <path id="upper_trapezius_left" data-muscle-id="upper_trapezius" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 197.0 116.0 C 191.0 116.0 185.0 119.0 180.0 127.0 C 166.0 139.0 145.0 147.0 123.0 153.0 C 138.0 157.0 163.0 163.0 197.0 166.0 Z"/>
+      <path id="upper_trapezius_right" data-muscle-id="upper_trapezius" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 203.0 116.0 C 209.0 116.0 215.0 119.0 220.0 127.0 C 234.0 139.0 255.0 147.0 277.0 153.0 C 262.0 157.0 237.0 163.0 203.0 166.0 Z"/>
+    </g>
+    <g id="muscle_lateral_deltoids" data-muscle-id="lateral_deltoids">
+      <path id="lateral_deltoids_left" data-muscle-id="lateral_deltoids" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 115.0 156.0 C 102.0 160.0 95.0 173.0 94.0 191.0 C 94.0 203.0 98.0 213.0 104.0 219.0 C 107.0 203.0 110.0 180.0 115.0 156.0 Z"/>
+      <path id="lateral_deltoids_right" data-muscle-id="lateral_deltoids" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 285.0 156.0 C 298.0 160.0 305.0 173.0 306.0 191.0 C 306.0 203.0 302.0 213.0 296.0 219.0 C 293.0 203.0 290.0 180.0 285.0 156.0 Z"/>
+    </g>
+    <g id="muscle_rear_deltoids" data-muscle-id="rear_deltoids">
+      <path id="rear_deltoids_left" data-muscle-id="rear_deltoids" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 120.0 156.0 C 114.0 174.0 112.0 194.0 113.0 209.0 C 120.0 212.0 130.0 208.0 139.0 198.0 C 143.0 186.0 144.0 172.0 142.0 160.0 C 134.0 156.0 127.0 155.0 120.0 156.0 Z"/>
+      <path id="rear_deltoids_right" data-muscle-id="rear_deltoids" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 280.0 156.0 C 286.0 174.0 288.0 194.0 287.0 209.0 C 280.0 212.0 270.0 208.0 261.0 198.0 C 257.0 186.0 256.0 172.0 258.0 160.0 C 266.0 156.0 273.0 155.0 280.0 156.0 Z"/>
+    </g>
+    <g id="muscle_middle_trapezius" data-muscle-id="middle_trapezius">
+      <path id="middle_trapezius_left" data-muscle-id="middle_trapezius" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 197.0 170.0 C 178.0 168.0 161.0 165.0 148.0 163.0 C 146.0 174.0 148.0 186.0 153.0 194.0 C 168.0 192.0 183.0 194.0 197.0 198.0 Z"/>
+      <path id="middle_trapezius_right" data-muscle-id="middle_trapezius" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 203.0 170.0 C 222.0 168.0 239.0 165.0 252.0 163.0 C 254.0 174.0 252.0 186.0 247.0 194.0 C 232.0 192.0 217.0 194.0 203.0 198.0 Z"/>
+    </g>
+    <g id="muscle_lower_trapezius" data-muscle-id="lower_trapezius">
+      <path id="lower_trapezius_left" data-muscle-id="lower_trapezius" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 197.0 203.0 C 190.0 200.0 182.0 198.0 176.0 199.0 C 178.0 225.0 186.0 250.0 197.0 274.0 Z"/>
+      <path id="lower_trapezius_right" data-muscle-id="lower_trapezius" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 203.0 203.0 C 210.0 200.0 218.0 198.0 224.0 199.0 C 222.0 225.0 214.0 250.0 203.0 274.0 Z"/>
+    </g>
+    <g id="muscle_rhomboids" data-muscle-id="rhomboids">
+      <path id="rhomboids_left" data-muscle-id="rhomboids" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 151.0 199.0 C 148.0 211.0 146.0 223.0 147.0 233.0 C 156.0 237.0 165.0 238.0 173.0 234.0 C 172.0 220.0 171.0 208.0 170.0 198.0 C 163.0 197.0 157.0 197.0 151.0 199.0 Z"/>
+      <path id="rhomboids_right" data-muscle-id="rhomboids" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 249.0 199.0 C 252.0 211.0 254.0 223.0 253.0 233.0 C 244.0 237.0 235.0 238.0 227.0 234.0 C 228.0 220.0 229.0 208.0 230.0 198.0 C 237.0 197.0 243.0 197.0 249.0 199.0 Z"/>
+    </g>
+    <g id="muscle_teres_major" data-muscle-id="teres_major">
+      <path id="teres_major_left" data-muscle-id="teres_major" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 142.0 204.0 C 134.0 210.0 128.0 216.0 128.0 222.0 C 132.0 230.0 138.0 236.0 144.0 238.0 C 144.0 226.0 145.0 214.0 142.0 204.0 Z"/>
+      <path id="teres_major_right" data-muscle-id="teres_major" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 258.0 204.0 C 266.0 210.0 272.0 216.0 272.0 222.0 C 268.0 230.0 262.0 236.0 256.0 238.0 C 256.0 226.0 255.0 214.0 258.0 204.0 Z"/>
+    </g>
+    <g id="muscle_latissimus_dorsi" data-muscle-id="latissimus_dorsi">
+      <path id="latissimus_dorsi_left" data-muscle-id="latissimus_dorsi" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 131.0 238.0 C 134.0 264.0 140.0 296.0 145.0 328.0 C 152.0 338.0 162.0 344.0 171.0 342.0 C 173.0 318.0 178.0 296.0 186.0 276.0 C 181.0 261.0 176.0 247.0 172.0 241.0 C 158.0 244.0 144.0 242.0 131.0 238.0 Z"/>
+      <path id="latissimus_dorsi_right" data-muscle-id="latissimus_dorsi" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 269.0 238.0 C 266.0 264.0 260.0 296.0 255.0 328.0 C 248.0 338.0 238.0 344.0 229.0 342.0 C 227.0 318.0 222.0 296.0 214.0 276.0 C 219.0 261.0 224.0 247.0 228.0 241.0 C 242.0 244.0 256.0 242.0 269.0 238.0 Z"/>
+    </g>
+    <g id="muscle_triceps" data-muscle-id="triceps">
+      <path id="triceps_left" data-muscle-id="triceps" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 110.0 219.0 C 102.0 225.0 94.0 241.0 88.0 264.0 C 84.0 278.0 85.0 289.0 90.0 293.0 C 97.0 294.0 104.0 284.0 110.0 268.0 C 116.0 250.0 121.0 233.0 120.0 221.0 C 117.0 219.0 114.0 218.0 110.0 219.0 Z"/>
+      <path id="triceps_right" data-muscle-id="triceps" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 290.0 219.0 C 298.0 225.0 306.0 241.0 312.0 264.0 C 316.0 278.0 315.0 289.0 310.0 293.0 C 303.0 294.0 296.0 284.0 290.0 268.0 C 284.0 250.0 279.0 233.0 280.0 221.0 C 283.0 219.0 286.0 218.0 290.0 219.0 Z"/>
+    </g>
+    <g id="muscle_forearms" data-muscle-id="forearms">
+      <path id="forearms_left" data-muscle-id="forearms" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 84.0 299.0 C 75.0 307.0 69.0 328.0 64.0 356.0 C 61.0 374.0 60.0 386.0 60.0 393.0 C 65.0 395.0 70.0 395.0 74.0 393.0 C 81.0 372.0 94.0 344.0 101.0 318.0 C 103.0 308.0 102.0 300.0 96.0 297.0 C 92.0 296.0 88.0 296.0 84.0 299.0 Z"/>
+      <path id="forearms_right" data-muscle-id="forearms" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 316.0 299.0 C 325.0 307.0 331.0 328.0 336.0 356.0 C 339.0 374.0 340.0 386.0 340.0 393.0 C 335.0 395.0 330.0 395.0 326.0 393.0 C 319.0 372.0 306.0 344.0 299.0 318.0 C 297.0 308.0 298.0 300.0 304.0 297.0 C 308.0 296.0 312.0 296.0 316.0 299.0 Z"/>
+    </g>
+    <g id="muscle_erector_spinae" data-muscle-id="erector_spinae">
+      <path id="erector_spinae_left" data-muscle-id="erector_spinae" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 197.0 282.0 C 190.0 296.0 183.0 318.0 179.0 344.0 C 181.0 358.0 188.0 368.0 197.0 372.0 Z"/>
+      <path id="erector_spinae_right" data-muscle-id="erector_spinae" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 203.0 282.0 C 210.0 296.0 217.0 318.0 221.0 344.0 C 219.0 358.0 212.0 368.0 203.0 372.0 Z"/>
+    </g>
+    <g id="muscle_glutes" data-muscle-id="glutes">
+      <path id="glutes_left" data-muscle-id="glutes" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 145.0 362.0 C 138.0 378.0 133.0 398.0 132.0 418.0 C 137.0 434.0 152.0 444.0 172.0 444.0 C 186.0 444.0 194.0 436.0 197.0 424.0 C 197.0 406.0 197.0 388.0 197.0 378.0 C 182.0 369.0 163.0 362.0 145.0 362.0 Z"/>
+      <path id="glutes_right" data-muscle-id="glutes" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 255.0 362.0 C 262.0 378.0 267.0 398.0 268.0 418.0 C 263.0 434.0 248.0 444.0 228.0 444.0 C 214.0 444.0 206.0 436.0 203.0 424.0 C 203.0 406.0 203.0 388.0 203.0 378.0 C 218.0 369.0 237.0 362.0 255.0 362.0 Z"/>
+    </g>
+    <g id="muscle_hamstrings" data-muscle-id="hamstrings">
+      <path id="hamstrings_left" data-muscle-id="hamstrings" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 134.0 434.0 C 131.0 474.0 133.0 518.0 138.0 558.0 C 141.0 574.0 145.0 584.0 152.0 586.0 C 162.0 588.0 171.0 584.0 176.0 572.0 C 180.0 542.0 183.0 500.0 186.0 456.0 C 173.0 452.0 152.0 446.0 134.0 434.0 Z"/>
+      <path id="hamstrings_right" data-muscle-id="hamstrings" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 266.0 434.0 C 269.0 474.0 267.0 518.0 262.0 558.0 C 259.0 574.0 255.0 584.0 248.0 586.0 C 238.0 588.0 229.0 584.0 224.0 572.0 C 220.0 542.0 217.0 500.0 214.0 456.0 C 227.0 452.0 248.0 446.0 266.0 434.0 Z"/>
+    </g>
+    <g id="muscle_calves" data-muscle-id="calves">
+      <path id="calves_left" data-muscle-id="calves" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 144.0 626.0 C 139.0 652.0 139.0 680.0 144.0 706.0 C 149.0 724.0 156.0 738.0 162.0 746.0 C 168.0 736.0 175.0 718.0 179.0 696.0 C 182.0 668.0 181.0 644.0 176.0 626.0 C 166.0 628.0 154.0 628.0 144.0 626.0 Z"/>
+      <path id="calves_right" data-muscle-id="calves" class="muscle-path" fill="#2B333D" stroke="#475569" stroke-width="1.2" d="M 256.0 626.0 C 261.0 652.0 261.0 680.0 256.0 706.0 C 251.0 724.0 244.0 738.0 238.0 746.0 C 232.0 736.0 225.0 718.0 221.0 696.0 C 218.0 668.0 219.0 644.0 224.0 626.0 C 234.0 628.0 246.0 628.0 256.0 626.0 Z"/>
+    </g>
+  </g>
+</svg>

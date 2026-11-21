@@ -23,7 +23,7 @@ fun GettingStartedDayResponseDto.toDomain(): GettingStartedDay {
         dayNumber = dayNumber,
         title = title,
         description = description,
-        exercises = exercises.map { it.toDomain() },
+        exercises = exercises.safeMap { it.toDomain() },
         status = resolvedStatus,
         completed = resolvedStatus == GettingStartedDayStatus.COMPLETED,
         scheduledDate = scheduledDate,
@@ -59,9 +59,9 @@ fun GettingStartedEnrollPreviewDto.toDomain() = GettingStartedEnrollPreview(
     alreadyEnrolled = alreadyEnrolled,
     alreadyAddedToWorkoutPlan = alreadyAddedToWorkoutPlan,
     startDate = startDate ?: LocalDate.now().toString(),
-    plannedDates = plannedDates,
+    plannedDates = plannedDates.safeStrings(),
     hasConflicts = hasConflicts,
-    conflicts = conflicts.map { it.toDomain() }
+    conflicts = conflicts.safeMap { it.toDomain() }
 )
 
 fun GettingStartedEnrollmentResponseDto.toDomain() = GettingStartedEnrollment(
@@ -76,8 +76,8 @@ fun GettingStartedEnrollmentResponseDto.toDomain() = GettingStartedEnrollment(
     enrolledAt = enrolledAt,
     startedAt = startedAt,
     completedAt = completedAt,
-    completedDays = completedDays,
-    dayProgress = dayProgress.map { it.toDomain() },
+    completedDays = completedDays.safeFilterNotNull(),
+    dayProgress = dayProgress.safeMap { it.toDomain() },
     completedDaysCount = completedDaysCount,
     totalDays = totalDays,
     isCompleted = isCompleted || status.equals("COMPLETED", ignoreCase = true)
@@ -97,7 +97,7 @@ fun GettingStartedProgramResponseDto.toDomain() = GettingStartedProgram(
     publishedAt = publishedAt,
     eligible = eligible,
     userDismissalState = OnboardingStatus.fromApi(userDismissalState),
-    days = days.map { it.toDomain() },
+    days = days.safeMap { it.toDomain() },
     enrollment = enrollment?.toDomain()
 )
 

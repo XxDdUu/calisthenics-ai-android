@@ -48,15 +48,18 @@ import com.calisthenics.ai.ui.components.aichat.AiAssistantMessageBubble
 import com.calisthenics.ai.ui.components.aichat.AiChatComposer
 import com.calisthenics.ai.ui.components.aichat.AiStatusRow
 import com.calisthenics.ai.ui.components.aichat.AiUserMessageBubble
+import com.calisthenics.ai.ui.components.aichat.ExerciseRecommendationCard
+import com.calisthenics.ai.ui.components.aichat.WorkoutConsultationCard
+import com.calisthenics.ai.ui.components.aichat.WorkoutPlanPreviewCard
 import com.calisthenics.ai.ui.components.markdown.AiMarkdownText
 import com.calisthenics.ai.ui.theme.*
 import kotlinx.coroutines.launch
 
 private val QUICK_SUGGESTIONS = listOf(
+    "🦵 Recommend some leg exercises for my leg day",
+    "📊 Is my current workout routine balanced?",
     "📋 Plan a 4-day planche split",
-    "🏆 Recorded 15 pull-ups today",
-    "📈 Analyze my training progress",
-    "💪 How to improve handstand balance?"
+    "🏆 Recorded 15 pull-ups today"
 )
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
@@ -227,9 +230,27 @@ fun AiChatScreen(
                         ) { message ->
                             AiChatMessageItem(
                                 message = message,
+                                resolvingPreviewId = state.resolvingPreviewId,
+                                selectedRecommendationIds = state.selectedRecommendationIdsByMessage[message.id].orEmpty(),
+                                selectedRecommendationDay = state.selectedRecommendationDayByMessage[message.id],
+                                isSubmittingRecommendation = state.submittingRecommendationMessageId == message.id,
                                 onViewPrsClick = onViewPrsClick,
                                 onViewPlansClick = onViewPlansClick,
-                                onViewProfileClick = onViewProfileClick
+                                onViewProfileClick = onViewProfileClick,
+                                onConfirmWorkoutPreview = viewModel::confirmWorkoutPreview,
+                                onCancelWorkoutPreview = viewModel::cancelWorkoutPreview,
+                                onToggleRecommendationExercise = { exerciseId ->
+                                    viewModel.toggleRecommendationSelection(message.id, exerciseId)
+                                },
+                                onSelectRecommendationDay = { dayOfWeek ->
+                                    viewModel.selectRecommendationWeekday(message.id, dayOfWeek)
+                                },
+                                onPreviewRecommendationSelection = { card ->
+                                    viewModel.createPreviewFromRecommendations(message.id, card)
+                                },
+                                onQuickFollowUpPrompt = { prompt ->
+                                    viewModel.sendMessage(prompt)
+                                }
                             )
                         }
 
@@ -247,13 +268,13 @@ fun AiChatScreen(
                 prompt = inputText,
                 onPromptChange = { inputText = it },
                 onSend = {
-                    if (inputText.isNotBlank() && !state.isSending) {
+                    if (inputText.isNotBlank() && !state.isSending && state.resolvingPreviewId == null) {
                         val text = inputText
                         inputText = ""
                         viewModel.sendMessage(text)
                     }
                 },
-                isGenerating = state.isSending,
+                isGenerating = state.isSending || state.resolvingPreviewId != null,
                 placeholder = "Message AI Coach...",
                 errorMessage = state.error
             )
@@ -381,15 +402,48 @@ private fun AiChatEmptyWelcome(
 @Composable
 private fun AiChatMessageItem(
     message: AiMessage,
+    resolvingPreviewId: String?,
+    selectedRecommendationIds: Set<Long>,
+    selectedRecommendationDay: String?,
+    isSubmittingRecommendation: Boolean,
     onViewPrsClick: () -> Unit,
     onViewPlansClick: () -> Unit,
-    onViewProfileClick: () -> Unit
+    onViewProfileClick: () -> Unit,
+    onConfirmWorkoutPreview: (String) -> Unit,
+    onCancelWorkoutPreview: (String) -> Unit,
+    onToggleRecommendationExercise: (Long) -> Unit,
+    onSelectRecommendationDay: (String) -> Unit,
+    onPreviewRecommendationSelection: (AiActionCard.ExerciseRecommendations) -> Unit,
+    onQuickFollowUpPrompt: (String) -> Unit
 ) {
     if (message.isFromUser) {
         AiUserMessageBubble(text = message.content)
     } else {
+        val displayMarkdown = when (val card = message.actionCard) {
+            is AiActionCard.WorkoutPlanChangePreviewCard -> {
+                val previewMarkerIndex = listOf(
+                    message.content.indexOf("### Workout Plan Preview"),
+                    message.content.indexOf("### Xem Trước Thay Đổi Lịch Tập")
+                ).filter { it >= 0 }.minOrNull()
+                when {
+                    previewMarkerIndex == null -> message.content
+                    previewMarkerIndex == 0 -> ""
+                    else -> message.content.substring(0, previewMarkerIndex).trim()
+                }
+            }
+            is AiActionCard.ExerciseRecommendations -> {
+                if (!card.informationalOnly && card.recommendations.isNotEmpty()) {
+                    val recMarker = message.content.indexOf("**Recommended Exercises**")
+                    if (recMarker > 0) message.content.substring(0, recMarker).trim() else message.content
+                } else {
+                    message.content
+                }
+            }
+            else -> message.content
+        }
+
         AiAssistantMessageBubble(
-            markdown = message.content,
+            markdown = displayMarkdown,
             extraContent = {
                 message.actionCard?.let { card ->
                     when (card) {
@@ -404,6 +458,54 @@ private fun AiChatMessageItem(
                         }
                         is AiActionCard.ProfileUpdate -> {
                             AiProfileUpdateCard(card = card, onViewProfileClick = onViewProfileClick)
+                        }
+                        is AiActionCard.WorkoutPlanChangePreviewCard -> {
+                            WorkoutPlanPreviewCard(
+                                preview = card.preview,
+                                isSubmitting = resolvingPreviewId == card.preview.previewId,
+                                onConfirm = onConfirmWorkoutPreview,
+                                onCancel = onCancelWorkoutPreview,
+                                onViewPlansClick = onViewPlansClick
+                            )
+                        }
+                        is AiActionCard.WorkoutPlanPreviewCancelled -> Unit
+                        is AiActionCard.ExerciseRecommendations -> {
+                            if (!card.informationalOnly) {
+                                ExerciseRecommendationCard(
+                                    card = card,
+                                    selectedExerciseIds = selectedRecommendationIds,
+                                    selectedDayOfWeek = selectedRecommendationDay,
+                                    isSubmitting = isSubmittingRecommendation,
+                                    onToggleExercise = onToggleRecommendationExercise,
+                                    onSelectDay = onSelectRecommendationDay,
+                                    onPreviewAddSelected = { onPreviewRecommendationSelection(card) }
+                                )
+                            }
+                        }
+                        is AiActionCard.WorkoutConsultation -> {
+                            WorkoutConsultationCard(
+                                card = card,
+                                onAskFollowUp = onQuickFollowUpPrompt
+                            )
+                        }
+                        is AiActionCard.WorkoutPlanUpdated -> {
+                            if (card.mutated) {
+                                OutlinedButton(
+                                    onClick = onViewPlansClick,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    shape = RoundedCornerShape(10.dp),
+                                    border = BorderStroke(1.dp, Accent)
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.CalendarToday,
+                                        contentDescription = null,
+                                        tint = Accent,
+                                        modifier = Modifier.size(16.dp)
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Text("View Updated Plan", color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                }
+                            }
                         }
                     }
                 }

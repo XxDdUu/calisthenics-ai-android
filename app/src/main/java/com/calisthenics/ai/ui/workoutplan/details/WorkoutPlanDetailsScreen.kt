@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -25,8 +26,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.AccessibilityNew
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ArrowDownward
 import androidx.compose.material.icons.filled.ArrowUpward
@@ -79,8 +82,10 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.calisthenics.ai.domain.model.CanonicalMuscleId
 import com.calisthenics.ai.domain.model.Exercise
 import com.calisthenics.ai.domain.model.ExerciseCategory
+import com.calisthenics.ai.domain.model.MuscleRegion
 import com.calisthenics.ai.domain.model.UserWorkoutPlan
 import com.calisthenics.ai.domain.model.UserWorkoutPlanDay
 import com.calisthenics.ai.domain.model.UserWorkoutPlanExercise
@@ -88,6 +93,9 @@ import com.calisthenics.ai.domain.model.WorkoutDayOfWeek
 import com.calisthenics.ai.domain.model.WorkoutSessionType
 import com.calisthenics.ai.ui.components.ErrorView
 import com.calisthenics.ai.ui.components.LoadingView
+import com.calisthenics.ai.ui.components.anatomy.ExerciseMuscleTargetSection
+import com.calisthenics.ai.ui.exercise.CompactMuscleProfileChips
+import com.calisthenics.ai.ui.exercise.ExerciseMuscleAnatomyBottomSheet
 import com.calisthenics.ai.ui.media.ExerciseMediaBorder
 import com.calisthenics.ai.ui.media.ExerciseStoryViewer
 import com.calisthenics.ai.ui.theme.Accent
@@ -95,6 +103,7 @@ import com.calisthenics.ai.ui.theme.Border
 import com.calisthenics.ai.ui.theme.Elevated
 import com.calisthenics.ai.ui.theme.Error
 import com.calisthenics.ai.ui.theme.Ink
+import com.calisthenics.ai.ui.theme.LocalAppColors
 import com.calisthenics.ai.ui.theme.PrimaryText
 import com.calisthenics.ai.ui.theme.SecondaryText
 import com.calisthenics.ai.ui.theme.Surface
@@ -330,6 +339,15 @@ fun WorkoutPlanDetailsScreen(
                                 )
                             }
                         } else {
+                            item(key = "day_muscle_focus_${selectedDay?.id}_${uiState.selectedDayOfWeek}") {
+                                ExerciseMuscleTargetSection(
+                                    profile = uiState.currentDayMuscleProfile,
+                                    title = "Day Muscle Focus",
+                                    initiallyExpanded = false,
+                                    compact = true
+                                )
+                            }
+
                             items(currentExercises, key = { it.id }) { assignment ->
                                 val index = currentExercises.indexOf(assignment)
                                 PlanExerciseCard(
@@ -408,7 +426,11 @@ fun WorkoutPlanDetailsScreen(
             onRestSecondsChange = viewModel::updateRestSeconds,
             onNotesChange = viewModel::updateNotes,
             onSave = viewModel::submitExerciseAssignment,
-            onDismiss = viewModel::closeAddExerciseSheet
+            onDismiss = viewModel::closeAddExerciseSheet,
+            selectedRegionFilter = uiState.selectedRegionFilter,
+            selectedMuscleFilter = uiState.selectedMuscleFilter,
+            onRegionSelect = viewModel::onRegionFilterSelected,
+            onMuscleSelect = viewModel::onMuscleFilterSelected
         )
     }
 
@@ -717,6 +739,8 @@ fun PlanExerciseCard(
     onDeleteClick: () -> Unit
 ) {
     var storyStartIndex by rememberSaveable(assignment.id) { mutableStateOf<Int?>(null) }
+    var showAnatomySheet by rememberSaveable(assignment.id) { mutableStateOf(false) }
+    val muscleProfile = assignment.exercise.muscleProfile
 
     ExerciseMediaBorder(
         hasMedia = assignment.exercise.mediaItems.isNotEmpty(),
@@ -760,30 +784,29 @@ fun PlanExerciseCard(
 
                         Spacer(modifier = Modifier.width(12.dp))
 
-                        Column {
-                            Text(
-                                text = assignment.exercise.name,
-                                style = androidx.compose.material3.MaterialTheme.typography.titleMedium.copy(
-                                    fontWeight = FontWeight.Bold,
-                                    color = PrimaryText
-                                ),
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                            if (assignment.exercise.targetMuscles.isNotBlank()) {
-                                Text(
-                                    text = assignment.exercise.targetMuscles,
-                                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
-                                        color = SecondaryText
-                                    ),
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
+                        Text(
+                            text = assignment.exercise.name,
+                            style = androidx.compose.material3.MaterialTheme.typography.titleMedium.copy(
+                                fontWeight = FontWeight.Bold,
+                                color = PrimaryText
+                            ),
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(
+                            onClick = { showAnatomySheet = true },
+                            modifier = Modifier.size(30.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.AccessibilityNew,
+                                contentDescription = "Inspect target muscles",
+                                tint = Accent,
+                                modifier = Modifier.size(18.dp)
+                            )
+                        }
                         if (onMoveUp != null || onMoveDown != null) {
                             IconButton(
                                 onClick = { onMoveUp?.invoke() },
@@ -841,6 +864,15 @@ fun PlanExerciseCard(
                             }
                         }
                     }
+                }
+
+                if (!muscleProfile.isEmpty || assignment.exercise.targetMuscles.isNotBlank()) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    CompactMuscleProfileChips(
+                        profile = muscleProfile,
+                        legacyTargetText = assignment.exercise.targetMuscles,
+                        maxSecondaryShown = 3
+                    )
                 }
 
                 Spacer(modifier = Modifier.height(12.dp))
@@ -906,6 +938,16 @@ fun PlanExerciseCard(
 
             }
         }
+    }
+
+    if (showAnatomySheet) {
+        ExerciseMuscleAnatomyBottomSheet(
+            exerciseName = assignment.exercise.name,
+            subtitle = assignment.prescription,
+            profile = muscleProfile,
+            legacyTargetText = assignment.exercise.targetMuscles,
+            onDismiss = { showAnatomySheet = false }
+        )
     }
 
     storyStartIndex?.let { index ->
@@ -1040,9 +1082,14 @@ fun AddEditExerciseBottomSheet(
     onRestSecondsChange: (String) -> Unit,
     onNotesChange: (String) -> Unit,
     onSave: () -> Unit,
-    onDismiss: () -> Unit
+    onDismiss: () -> Unit,
+    selectedRegionFilter: MuscleRegion? = null,
+    selectedMuscleFilter: CanonicalMuscleId? = null,
+    onRegionSelect: (MuscleRegion?) -> Unit = {},
+    onMuscleSelect: (CanonicalMuscleId?) -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val appColors = LocalAppColors.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -1102,7 +1149,7 @@ fun AddEditExerciseBottomSheet(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Spacer(modifier = Modifier.height(12.dp))
+                Spacer(modifier = Modifier.height(10.dp))
 
                 // Category Filter Chips
                 Row(
@@ -1117,7 +1164,7 @@ fun AddEditExerciseBottomSheet(
                         label = { Text(stringResource(R.string.common_all)) },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Accent,
-                            selectedLabelColor = Ink,
+                            selectedLabelColor = appColors.onAccent,
                             containerColor = Surface,
                             labelColor = SecondaryText
                         )
@@ -1129,7 +1176,7 @@ fun AddEditExerciseBottomSheet(
                             label = { Text(category.name) },
                             colors = FilterChipDefaults.filterChipColors(
                                 selectedContainerColor = Accent,
-                                selectedLabelColor = Ink,
+                                selectedLabelColor = appColors.onAccent,
                                 containerColor = Surface,
                                 labelColor = SecondaryText
                             )
@@ -1137,7 +1184,78 @@ fun AddEditExerciseBottomSheet(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(16.dp))
+                Spacer(modifier = Modifier.height(6.dp))
+
+                // Muscle Region Filter Chips (Upper Body / Core / Lower Body)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    FilterChip(
+                        selected = selectedRegionFilter == null,
+                        onClick = { onRegionSelect(null) },
+                        label = { Text("All Regions") },
+                        colors = FilterChipDefaults.filterChipColors(
+                            selectedContainerColor = Accent,
+                            selectedLabelColor = appColors.onAccent,
+                            containerColor = Surface,
+                            labelColor = SecondaryText
+                        )
+                    )
+                    MuscleRegion.entries.forEach { region ->
+                        FilterChip(
+                            selected = selectedRegionFilter == region,
+                            onClick = { onRegionSelect(region) },
+                            label = { Text(region.displayName) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Accent,
+                                selectedLabelColor = appColors.onAccent,
+                                containerColor = Surface,
+                                labelColor = SecondaryText
+                            )
+                        )
+                    }
+                }
+
+                if (selectedRegionFilter != null) {
+                    Spacer(modifier = Modifier.height(6.dp))
+                    val regionMuscles = CanonicalMuscleId.entries.filter { it.region == selectedRegionFilter }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        FilterChip(
+                            selected = selectedMuscleFilter == null,
+                            onClick = { onMuscleSelect(null) },
+                            label = { Text("Any Muscle") },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = Accent.copy(alpha = 0.2f),
+                                selectedLabelColor = Accent,
+                                containerColor = Surface,
+                                labelColor = SecondaryText
+                            )
+                        )
+                        regionMuscles.forEach { muscle ->
+                            FilterChip(
+                                selected = selectedMuscleFilter == muscle,
+                                onClick = { onMuscleSelect(muscle) },
+                                label = { Text(muscle.displayName) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = Accent.copy(alpha = 0.2f),
+                                    selectedLabelColor = Accent,
+                                    containerColor = Surface,
+                                    labelColor = SecondaryText
+                                )
+                            )
+                        }
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(12.dp))
 
                 // Catalog List
                 if (isLoadingCatalog) {
@@ -1157,7 +1275,7 @@ fun AddEditExerciseBottomSheet(
                     LazyColumn(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(340.dp),
+                            .heightIn(min = 180.dp, max = 320.dp),
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         items(catalogExercises, key = { it.id }) { exercise ->
@@ -1170,6 +1288,11 @@ fun AddEditExerciseBottomSheet(
                 }
             } else {
                 // STEP 2: Configure Exercise Parameters
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .verticalScroll(rememberScrollState())
+                ) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
@@ -1206,6 +1329,16 @@ fun AddEditExerciseBottomSheet(
                         }
                     }
                 }
+
+                Spacer(modifier = Modifier.height(12.dp))
+
+                ExerciseMuscleTargetSection(
+                    profile = selectedExercise.muscleProfile,
+                    legacyTargetText = selectedExercise.targetMuscles,
+                    title = "Target Muscles",
+                    initiallyExpanded = true,
+                    compact = true
+                )
 
                 Spacer(modifier = Modifier.height(16.dp))
 
@@ -1402,6 +1535,7 @@ fun AddEditExerciseBottomSheet(
                         )
                     }
                 }
+                }
             }
         }
     }
@@ -1412,6 +1546,7 @@ fun CatalogExerciseItem(
     exercise: Exercise,
     onSelect: () -> Unit
 ) {
+    val muscleProfile = exercise.muscleProfile
     Card(
         modifier = Modifier
             .fillMaxWidth()
@@ -1419,44 +1554,51 @@ fun CatalogExerciseItem(
         shape = RoundedCornerShape(14.dp),
         colors = CardDefaults.cardColors(containerColor = Surface)
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(14.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            Column(modifier = Modifier.weight(1f)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
                 Text(
                     text = exercise.name,
                     style = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(
                         fontWeight = FontWeight.Bold,
                         color = PrimaryText
-                    )
+                    ),
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
                 )
-                if (exercise.targetMuscles.isNotBlank()) {
-                    Spacer(modifier = Modifier.height(2.dp))
+
+                Spacer(modifier = Modifier.width(8.dp))
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .background(Elevated)
+                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                ) {
                     Text(
-                        text = exercise.targetMuscles,
+                        text = exercise.difficulty.name,
                         style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
-                            color = SecondaryText
+                            color = Accent,
+                            fontWeight = FontWeight.SemiBold
                         )
                     )
                 }
             }
 
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(Elevated)
-                    .padding(horizontal = 8.dp, vertical = 4.dp)
-            ) {
-                Text(
-                    text = exercise.difficulty.name,
-                    style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
-                        color = Accent,
-                        fontWeight = FontWeight.SemiBold
-                    )
+            if (!muscleProfile.isEmpty || exercise.targetMuscles.isNotBlank()) {
+                CompactMuscleProfileChips(
+                    profile = muscleProfile,
+                    legacyTargetText = exercise.targetMuscles,
+                    maxSecondaryShown = 2
                 )
             }
         }

@@ -1,6 +1,10 @@
 package com.calisthenics.ai.data.remote.dto
 
+import com.calisthenics.ai.domain.model.CanonicalMuscleId
+import com.calisthenics.ai.domain.model.MuscleTrainingStatus
+import com.calisthenics.ai.domain.model.MuscleVolumeMetric
 import com.google.gson.annotations.SerializedName
+import java.util.Locale
 
 data class PersonalRecordDto(
     val id: Long = 0L,
@@ -192,7 +196,60 @@ data class ExerciseProgressDto(
     val overloadComparison: ProgressiveOverloadComparisonDto? = null,
     val chartData: List<ProgressChartDataPointDto> = emptyList(),
     @SerializedName("history", alternate = ["sessions"])
-    val history: List<ExerciseHistorySessionDto> = emptyList()
+    val history: List<ExerciseHistorySessionDto> = emptyList(),
+    val description: String? = null,
+    val instructions: String? = null,
+    val difficulty: String? = null,
+    val targetMuscles: String? = null,
+    val secondaryMuscles: String? = null,
+    val primaryMuscles: List<String> = emptyList(),
+    val primaryMuscleIds: List<String> = emptyList(),
+    val secondaryMuscleIds: List<String> = emptyList()
+)
+
+data class MuscleGroupDto(
+    val id: String = "",
+    val displayName: String = "",
+    val region: String = "",
+    val primaryView: String = "",
+    val views: List<String> = emptyList(),
+    val svgElementIds: List<String> = emptyList(),
+    val displayOrder: Int = 0
+)
+
+data class MuscleVolumeDistributionDto(
+    val muscleId: String = "",
+    val displayName: String = "",
+    val region: String = "",
+    val primaryView: String = "",
+    val views: List<String> = emptyList(),
+    val svgElementIds: List<String> = emptyList(),
+    val primarySets: Int = 0,
+    val secondarySets: Int = 0,
+    val effectiveSets: Double = 0.0,
+    val primaryReps: Int = 0,
+    val secondaryReps: Int = 0,
+    val primaryHoldSeconds: Int = 0,
+    val secondaryHoldSeconds: Int = 0,
+    val primaryVolumeKg: Double = 0.0,
+    val secondaryVolumeKg: Double = 0.0,
+    val distributionPercentage: Double = 0.0,
+    val activationIntensity: Double = 0.0,
+    val trainingStatus: String = MuscleTrainingStatus.UNDERTRAINED.name
+)
+
+data class WeeklyMuscleAnalyticsDto(
+    val startDate: String = "",
+    val endDate: String = "",
+    val totalCompletedWorkouts: Int = 0,
+    val totalCompletedSets: Int = 0,
+    val totalEffectiveSets: Double = 0.0,
+    val muscles: List<MuscleVolumeDistributionDto> = emptyList(),
+    val regionDistribution: Map<String, Double> = emptyMap(),
+    val undertrainedMuscles: List<String> = emptyList(),
+    val optimalMuscles: List<String> = emptyList(),
+    val overloadedMuscles: List<String> = emptyList(),
+    val caveats: List<String> = emptyList()
 )
 
 data class WeeklyAnalyticsDto(
@@ -211,7 +268,9 @@ data class WeeklyAnalyticsDto(
     val activeDays: Int = 0,
     val comparisonVsPreviousWeek: Map<String, Double> = emptyMap(),
     @SerializedName("workoutsPerDay", alternate = ["dailyWorkouts"])
-    val workoutsPerDay: Map<String, Long> = emptyMap()
+    val workoutsPerDay: Map<String, Long> = emptyMap(),
+    @SerializedName("muscleMap")
+    val muscleMap: WeeklyMuscleAnalyticsDto? = null
 )
 
 data class MonthlyAnalyticsDto(
@@ -250,3 +309,95 @@ data class TrainingOverviewDto(
     val totalPersonalRecords: Long = 0,
     val recentPRs: List<PersonalRecordDto> = emptyList()
 )
+
+fun parseMuscleTrainingStatus(raw: String?): MuscleTrainingStatus {
+    val normalized = raw
+        ?.trim()
+        ?.takeIf { it.isNotEmpty() }
+        ?.uppercase(Locale.US)
+        ?.replace('-', '_')
+        ?.replace(' ', '_')
+        ?: return MuscleTrainingStatus.UNDERTRAINED
+
+    return when (normalized) {
+        "UNDERTRAINED", "UNDER_TRAINED", "NONE", "INACTIVE" -> MuscleTrainingStatus.UNDERTRAINED
+        "LOW" -> MuscleTrainingStatus.LOW
+        "OPTIMAL", "MODERATE", "BALANCED" -> MuscleTrainingStatus.OPTIMAL
+        "HIGH" -> MuscleTrainingStatus.HIGH
+        "OVERLOADED", "OVERLOAD", "EXCESSIVE" -> MuscleTrainingStatus.OVERLOADED
+        else -> MuscleTrainingStatus.entries.firstOrNull { it.name == normalized }
+            ?: MuscleTrainingStatus.UNDERTRAINED
+    }
+}
+
+fun WeeklyMuscleAnalyticsDto.toDomainMetrics(): Map<CanonicalMuscleId, MuscleVolumeMetric> {
+    @Suppress("UNCHECKED_CAST")
+    val safeMuscles = (muscles as? List<MuscleVolumeDistributionDto>).orEmpty()
+    if (safeMuscles.isEmpty()) return emptyMap()
+
+    val result = linkedMapOf<CanonicalMuscleId, MuscleVolumeMetric>()
+    for (item in safeMuscles) {
+        val canonical = CanonicalMuscleId.fromId(item.muscleId)
+            ?: CanonicalMuscleId.fromId(item.displayName)
+            ?: continue
+
+        val parsedStatus = parseMuscleTrainingStatus(item.trainingStatus)
+        val clampedIntensity = item.activationIntensity.toFloat().let {
+            if (it.isNaN()) 0f else it.coerceIn(0f, 1f)
+        }
+        val existing = result[canonical]
+        if (existing == null) {
+            result[canonical] = MuscleVolumeMetric(
+                muscle = canonical,
+                primarySets = item.primarySets.coerceAtLeast(0),
+                secondarySets = item.secondarySets.coerceAtLeast(0),
+                effectiveSets = item.effectiveSets.coerceAtLeast(0.0),
+                primaryReps = item.primaryReps.coerceAtLeast(0),
+                secondaryReps = item.secondaryReps.coerceAtLeast(0),
+                primaryHoldSeconds = item.primaryHoldSeconds.coerceAtLeast(0),
+                secondaryHoldSeconds = item.secondaryHoldSeconds.coerceAtLeast(0),
+                primaryVolumeKg = item.primaryVolumeKg.coerceAtLeast(0.0),
+                secondaryVolumeKg = item.secondaryVolumeKg.coerceAtLeast(0.0),
+                distributionPercentage = item.distributionPercentage.coerceAtLeast(0.0),
+                activationIntensity = clampedIntensity,
+                trainingStatus = parsedStatus
+            )
+        } else {
+            result[canonical] = existing.copy(
+                primarySets = existing.primarySets + item.primarySets.coerceAtLeast(0),
+                secondarySets = existing.secondarySets + item.secondarySets.coerceAtLeast(0),
+                effectiveSets = existing.effectiveSets + item.effectiveSets.coerceAtLeast(0.0),
+                primaryReps = existing.primaryReps + item.primaryReps.coerceAtLeast(0),
+                secondaryReps = existing.secondaryReps + item.secondaryReps.coerceAtLeast(0),
+                primaryHoldSeconds = existing.primaryHoldSeconds + item.primaryHoldSeconds.coerceAtLeast(0),
+                secondaryHoldSeconds = existing.secondaryHoldSeconds + item.secondaryHoldSeconds.coerceAtLeast(0),
+                primaryVolumeKg = existing.primaryVolumeKg + item.primaryVolumeKg.coerceAtLeast(0.0),
+                secondaryVolumeKg = existing.secondaryVolumeKg + item.secondaryVolumeKg.coerceAtLeast(0.0),
+                distributionPercentage = existing.distributionPercentage + item.distributionPercentage.coerceAtLeast(0.0),
+                activationIntensity = maxOf(existing.activationIntensity, clampedIntensity),
+                trainingStatus = if (parsedStatus.ordinal > existing.trainingStatus.ordinal) parsedStatus else existing.trainingStatus
+            )
+        }
+    }
+    return result
+}
+
+fun WeeklyMuscleAnalyticsDto.isMuscleMapEmpty(): Boolean {
+    @Suppress("UNCHECKED_CAST")
+    val safeMuscles = (muscles as? List<MuscleVolumeDistributionDto>).orEmpty()
+    val hasActiveMuscle = safeMuscles.any {
+        it.effectiveSets > 0.0 ||
+            it.primarySets > 0 ||
+            it.secondarySets > 0 ||
+            it.primaryReps > 0 ||
+            it.secondaryReps > 0 ||
+            it.primaryHoldSeconds > 0 ||
+            it.secondaryHoldSeconds > 0 ||
+            it.primaryVolumeKg > 0.0 ||
+            it.secondaryVolumeKg > 0.0
+    }
+    return totalCompletedWorkouts <= 0 &&
+        totalCompletedSets <= 0 &&
+        totalEffectiveSets <= 0.0 &&
+        !hasActiveMuscle
+}

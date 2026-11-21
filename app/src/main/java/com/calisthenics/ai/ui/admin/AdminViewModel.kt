@@ -34,6 +34,7 @@ import com.calisthenics.ai.domain.model.AdminWorkoutPlan
 import com.calisthenics.ai.domain.model.AdminWorkoutPlanDetail
 import com.calisthenics.ai.domain.model.AdminWorkoutSession
 import com.calisthenics.ai.domain.model.AdminWorkoutSessionDetail
+import com.calisthenics.ai.domain.model.ExerciseDraftBatchResult
 import com.calisthenics.ai.domain.model.ExerciseMedia
 import com.calisthenics.ai.domain.repository.AdminRepository
 import com.calisthenics.ai.domain.repository.AnalysisRepository
@@ -104,6 +105,7 @@ data class AdminUiState(
     val aiActiveCampaigns: List<GettingStartedCampaignSummary> = emptyList(),
     val aiCampaignAnalytics: GettingStartedCampaignAnalytics? = null,
     val aiPendingConfirmation: AdminPendingConfirmation? = null,
+    val aiExerciseDraftResult: ExerciseDraftBatchResult? = null,
     val proSearchQuery: String = "",
     val proUsersPage: AdminPage<AdminUser>? = null,
     val isSearchingProUsers: Boolean = false,
@@ -666,15 +668,18 @@ class AdminViewModel @Inject constructor(
     }
 
     fun selectAdminAiConversation(conversationId: Long) {
+        lastFailedAiKey = null
         viewModelScope.launch {
             _uiState.update {
                 it.copy(
                     activeAiConversationId = conversationId,
                     isLoading = true,
                     error = null,
+                    lastFailedAiPrompt = null,
                     aiGettingStartedPreview = null,
                     aiCampaignAnalytics = null,
-                    aiPendingConfirmation = null
+                    aiPendingConfirmation = null,
+                    aiExerciseDraftResult = null
                 )
             }
             adminRepository.getAdminAiConversationMessages(conversationId)
@@ -686,8 +691,9 @@ class AdminViewModel @Inject constructor(
     }
 
     fun createNewAdminAiConversation(title: String? = null) {
+        lastFailedAiKey = null
         viewModelScope.launch {
-            _uiState.update { it.copy(isLoading = true, error = null, message = null) }
+            _uiState.update { it.copy(isLoading = true, error = null, message = null, lastFailedAiPrompt = null) }
             adminRepository.createAdminAiConversation(title)
                 .onSuccess { created ->
                     _uiState.update { state ->
@@ -700,6 +706,7 @@ class AdminViewModel @Inject constructor(
                             aiGettingStartedPreview = null,
                             aiCampaignAnalytics = null,
                             aiPendingConfirmation = null,
+                            aiExerciseDraftResult = null,
                             message = "Started new Admin AI session."
                         )
                     }
@@ -723,16 +730,18 @@ class AdminViewModel @Inject constructor(
             createdAt = null
         )
 
+        // Update synchronously before launching coroutine so double-taps cannot enqueue duplicate sends.
+        _uiState.update { state ->
+            state.copy(
+                isSendingAiMessage = true,
+                error = null,
+                message = null,
+                lastFailedAiPrompt = null,
+                aiMessages = state.aiMessages + optimisticUserMsg
+            )
+        }
+
         viewModelScope.launch {
-            _uiState.update { state ->
-                state.copy(
-                    isSendingAiMessage = true,
-                    error = null,
-                    message = null,
-                    lastFailedAiPrompt = null,
-                    aiMessages = state.aiMessages + optimisticUserMsg
-                )
-            }
 
             // Wait for any in-flight workspace bootstrap so activeAiConversationId is settled before first send
             val initJob = workspaceInitJob
@@ -792,6 +801,7 @@ class AdminViewModel @Inject constructor(
                             },
                             aiCampaignAnalytics = response.campaignAnalytics,
                             aiPendingConfirmation = response.pendingConfirmation,
+                            aiExerciseDraftResult = response.exerciseDraftResult,
                             activeBulkJob = response.bulkGenerationJob ?: state.activeBulkJob,
                             lastFailedAiPrompt = null,
                             restoredAiDraftPrompt = null
@@ -825,6 +835,7 @@ class AdminViewModel @Inject constructor(
                         }
                     } else {
                         val exercisesMutated = response.createdExercises.isNotEmpty() ||
+                            (response.exerciseDraftResult?.success == true && response.exerciseDraftResult.createdCount > 0) ||
                             response.executedTools.any {
                                 it.toolName.equals("create_exercise_drafts", ignoreCase = true) &&
                                     it.status.equals("EXECUTED", ignoreCase = true)
@@ -852,7 +863,9 @@ class AdminViewModel @Inject constructor(
     }
 
     fun retryLastAiMessage() {
-        val prompt = _uiState.value.lastFailedAiPrompt ?: return
+        val current = _uiState.value
+        if (current.isSendingAiMessage) return
+        val prompt = current.lastFailedAiPrompt ?: return
         val key = lastFailedAiKey ?: UUID.randomUUID().toString()
         sendAdminAiMessage(prompt = prompt, explicitIdempotencyKey = key)
     }
@@ -968,6 +981,10 @@ class AdminViewModel @Inject constructor(
         _uiState.update { it.copy(activeBulkJob = null, bulkJobItemsPage = null) }
     }
 
+    fun dismissExerciseDraftResult() {
+        _uiState.update { it.copy(aiExerciseDraftResult = null) }
+    }
+
     private fun startBulkJobPolling(jobId: Long) {
         bulkPollJob?.cancel()
         bulkPollJob = viewModelScope.launch {
@@ -1075,7 +1092,9 @@ class AdminViewModel @Inject constructor(
         type: String,
         targetSkill: String? = null,
         trainingLevel: String? = null,
-        prompt: String? = null
+        prompt: String? = null,
+        trainingType: String? = null,
+        category: String? = null
     ) {
         viewModelScope.launch {
             _uiState.update { it.copy(isGeneratingRecommendation = true, error = null, message = null) }
@@ -1083,7 +1102,9 @@ class AdminViewModel @Inject constructor(
                 type = type,
                 targetSkill = targetSkill,
                 trainingLevel = trainingLevel,
-                prompt = prompt
+                prompt = prompt,
+                trainingType = trainingType,
+                category = category
             )
                 .onSuccess { created ->
                     val refreshed = adminRepository.getAdminAiRecommendations().getOrDefault(

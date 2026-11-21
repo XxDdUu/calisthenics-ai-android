@@ -217,13 +217,17 @@ class RemoteAdminDataSource @Inject constructor(
         type: String,
         targetSkill: String? = null,
         trainingLevel: String? = null,
-        prompt: String? = null
+        prompt: String? = null,
+        trainingType: String? = null,
+        category: String? = null
     ): List<AdminAiRecommendationDto> = api.createAdminAiRecommendations(
         CreateAdminRecommendationRequestDto(
             type = type,
             targetSkill = targetSkill,
             trainingLevel = trainingLevel,
-            prompt = prompt
+            prompt = prompt,
+            trainingType = trainingType,
+            category = category
         )
     )
 

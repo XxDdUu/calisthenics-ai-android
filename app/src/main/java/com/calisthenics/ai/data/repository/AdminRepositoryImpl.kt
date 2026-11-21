@@ -2,6 +2,9 @@ package com.calisthenics.ai.data.repository
 
 import com.calisthenics.ai.data.mapper.toDomain
 import com.calisthenics.ai.data.mapper.toDto
+import com.calisthenics.ai.data.remote.api.NetworkErrorParser
+import com.calisthenics.ai.data.remote.api.ResponseMappingException
+import com.calisthenics.ai.data.remote.api.ResponseParsingException
 import com.calisthenics.ai.data.remote.datasource.RemoteAdminDataSource
 import com.calisthenics.ai.data.remote.dto.BulkExerciseGenerationRequestDto
 import com.calisthenics.ai.data.remote.dto.CreateAdminExerciseRequestDto
@@ -315,15 +318,51 @@ class AdminRepositoryImpl private constructor(
         idempotencyKey: String?
     ): Result<AdminAiChatResponse> {
         val stableKey = idempotencyKey?.takeIf { it.isNotBlank() } ?: UUID.randomUUID().toString()
-        return executeWithTransientRetry(maxRetries = 2) {
-            remoteDataSource.sendAdminAiChat(
-                conversationId = conversationId,
-                message = message,
-                range = range,
-                startDate = startDate,
-                endDate = endDate,
-                idempotencyKey = stableKey
-            ).toDomain()
+        val apiResult = executeWithTransientRetry(maxRetries = 2) {
+            try {
+                remoteDataSource.sendAdminAiChat(
+                    conversationId = conversationId,
+                    message = message,
+                    range = range,
+                    startDate = startDate,
+                    endDate = endDate,
+                    idempotencyKey = stableKey
+                )
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (t: Throwable) {
+                if (NetworkErrorParser.isMalformedJsonOrEof(t)) {
+                    throw ResponseParsingException(
+                        message = "Unable to read the Admin AI response. Please retry sending.",
+                        cause = t
+                    )
+                }
+                throw t
+            }
+        }
+        val dto = apiResult.getOrElse { return Result.failure(it) }
+        return try {
+            Result.success(dto.toDomain())
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (rme: ResponseMappingException) {
+            Result.failure(rme)
+        } catch (rpe: ResponseParsingException) {
+            Result.failure(rpe)
+        } catch (npe: NullPointerException) {
+            Result.failure(
+                ResponseMappingException(
+                    message = "Admin AI response contained unexpected missing data. Please retry sending.",
+                    cause = npe
+                )
+            )
+        } catch (t: Throwable) {
+            Result.failure(
+                ResponseMappingException(
+                    message = "Unable to process Admin AI response. Please retry sending.",
+                    cause = t
+                )
+            )
         }
     }
 
@@ -353,13 +392,21 @@ class AdminRepositoryImpl private constructor(
         return Result.failure(lastError ?: IllegalStateException("Unknown request failure"))
     }
 
-    private fun isTransientRetryable(t: Throwable): Boolean = when (t) {
-        is IOException -> true
-        is HttpException -> {
-            val code = t.code()
-            code == 408 || code == 429 || code in 500..599
+    private fun isTransientRetryable(t: Throwable): Boolean {
+        if (NetworkErrorParser.isMalformedJsonOrEof(t) ||
+            t is ResponseParsingException ||
+            t is ResponseMappingException
+        ) {
+            return false
         }
-        else -> false
+        return when (t) {
+            is IOException -> true
+            is HttpException -> {
+                val code = t.code()
+                code == 408 || code == 429 || code in 500..599
+            }
+            else -> false
+        }
     }
 
     override suspend fun resolveAdminAiConfirmation(
@@ -409,9 +456,18 @@ class AdminRepositoryImpl private constructor(
         type: String,
         targetSkill: String?,
         trainingLevel: String?,
-        prompt: String?
+        prompt: String?,
+        trainingType: String?,
+        category: String?
     ): Result<List<AdminAiRecommendation>> = runCatching {
-        remoteDataSource.createAdminAiRecommendations(type, targetSkill, trainingLevel, prompt).map { it.toDomain() }
+        remoteDataSource.createAdminAiRecommendations(
+            type = type,
+            targetSkill = targetSkill,
+            trainingLevel = trainingLevel,
+            prompt = prompt,
+            trainingType = trainingType,
+            category = category
+        ).map { it.toDomain() }
     }
 
     override suspend fun approveAdminAiRecommendation(

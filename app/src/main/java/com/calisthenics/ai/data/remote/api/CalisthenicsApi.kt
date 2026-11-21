@@ -122,6 +122,8 @@ import com.calisthenics.ai.data.remote.dto.ExerciseHistorySessionDto
 import com.calisthenics.ai.data.remote.dto.ExerciseProgressDto
 import com.calisthenics.ai.data.remote.dto.TrainingOverviewDto
 import com.calisthenics.ai.data.remote.dto.WeeklyAnalyticsDto
+import com.calisthenics.ai.data.remote.dto.WeeklyMuscleAnalyticsDto
+import com.calisthenics.ai.data.remote.dto.MuscleGroupDto
 import com.calisthenics.ai.data.remote.dto.MonthlyAnalyticsDto
 import com.calisthenics.ai.data.remote.dto.TrainingInsightsDto
 import com.calisthenics.ai.data.remote.dto.BodyMeasurementDto
@@ -342,6 +344,33 @@ interface CalisthenicsApi {
 
     @GET("api/v1/exercises")
     suspend fun getExercises(): List<ExerciseResponseDto>
+
+    @GET("api/v1/skills/catalog")
+    suspend fun getSkillCatalog(
+        @Query("trainingType") trainingType: String? = null,
+        @Query("category") category: String? = null,
+        @Query("search") search: String? = null,
+        @Query("difficulty") difficulty: String? = null
+    ): com.calisthenics.ai.data.remote.dto.SkillCatalogResponseDto
+
+    @GET("api/v1/skills/categories")
+    suspend fun getSkillCategories(
+        @Query("trainingType") trainingType: String? = null
+    ): List<com.calisthenics.ai.data.remote.dto.SkillCategoryDto>
+
+    @GET("api/v1/skills/{codeOrId}")
+    suspend fun getSkillDetail(
+        @Path("codeOrId") codeOrId: String,
+        @Query("difficulty") difficulty: String? = null,
+        @Query("search") search: String? = null
+    ): com.calisthenics.ai.data.remote.dto.SkillDetailResponseDto
+
+    @GET("api/v1/skills/{codeOrId}/progressions")
+    suspend fun getSkillProgressions(
+        @Path("codeOrId") codeOrId: String,
+        @Query("difficulty") difficulty: String? = null,
+        @Query("search") search: String? = null
+    ): List<com.calisthenics.ai.data.remote.dto.SkillExerciseDto>
 
     @Multipart
     @POST("api/v1/analysis/live/frame")
@@ -759,6 +788,14 @@ interface CalisthenicsApi {
     @GET("api/v1/analytics/insights")
     suspend fun getTrainingInsights(): TrainingInsightsDto
 
+    @GET("api/v1/muscles")
+    suspend fun getMuscleTaxonomy(): List<MuscleGroupDto>
+
+    @GET("api/v1/analytics/muscle-map")
+    suspend fun getWeeklyMuscleMap(
+        @Query("weekOffset") weekOffset: Int = 0
+    ): WeeklyMuscleAnalyticsDto
+
     @GET("api/v1/exercises/{exerciseId}/history")
     suspend fun getExerciseHistory(
         @Path("exerciseId") exerciseId: Long
@@ -1003,6 +1040,29 @@ interface CalisthenicsApi {
     @POST("api/v1/ai/conversations/messages")
     suspend fun sendQuickAiMessage(
         @Body request: SendAiMessageRequestDto
+    ): AiMessageDto
+
+    @GET("api/v1/ai/conversations/{id}/previews/pending")
+    suspend fun getPendingWorkoutPlanPreview(
+        @Path("id") conversationId: Long
+    ): retrofit2.Response<WorkoutPlanChangePreviewDto?>
+
+    @POST("api/v1/ai/conversations/{id}/previews/{previewId}/confirm")
+    suspend fun confirmWorkoutPlanPreview(
+        @Path("id") conversationId: Long,
+        @Path("previewId") previewId: String
+    ): retrofit2.Response<WorkoutPlanChangePreviewActionResponseDto>
+
+    @POST("api/v1/ai/conversations/{id}/previews/{previewId}/cancel")
+    suspend fun cancelWorkoutPlanPreview(
+        @Path("id") conversationId: Long,
+        @Path("previewId") previewId: String
+    ): retrofit2.Response<WorkoutPlanChangePreviewActionResponseDto>
+
+    @POST("api/v1/ai/conversations/{id}/recommendations/preview")
+    suspend fun createRecommendationsPreview(
+        @Path("id") conversationId: Long,
+        @Body request: CreateRecommendationPreviewRequestDto
     ): AiMessageDto
 
     // Dedicated Admin AI Agent Endpoints

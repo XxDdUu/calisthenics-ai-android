@@ -1,6 +1,12 @@
 package com.calisthenics.ai.ui.admin
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -74,10 +80,12 @@ import com.calisthenics.ai.domain.model.AdminPlatformOverview
 import com.calisthenics.ai.domain.model.AdminTrainingAnalytics
 import com.calisthenics.ai.domain.model.BulkExerciseGenerationItem
 import com.calisthenics.ai.domain.model.BulkExerciseGenerationJob
+import com.calisthenics.ai.domain.model.ExerciseDraftBatchResult
 import com.calisthenics.ai.domain.model.GettingStartedCampaignAnalytics
 import com.calisthenics.ai.domain.model.GettingStartedCampaignSummary
 import com.calisthenics.ai.domain.model.GettingStartedProgram
 import com.calisthenics.ai.domain.model.GettingStartedProgramPreview
+import com.calisthenics.ai.ui.components.LucideIcons
 import com.calisthenics.ai.ui.components.StatCard
 import com.calisthenics.ai.ui.theme.Accent
 import com.calisthenics.ai.ui.theme.Border
@@ -160,13 +168,16 @@ fun AdminAiAgentScreen(
                         style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.weight(1f)
                     )
-                    TextButton(onClick = {
-                        if (state.lastFailedAiPrompt != null) {
-                            viewModel.retryLastAiMessage()
-                        } else {
-                            viewModel.loadAdminAiWorkspace(state.aiAnalyticsRange)
-                        }
-                    }) {
+                    TextButton(
+                        onClick = {
+                            if (state.lastFailedAiPrompt != null) {
+                                viewModel.retryLastAiMessage()
+                            } else {
+                                viewModel.loadAdminAiWorkspace(state.aiAnalyticsRange)
+                            }
+                        },
+                        enabled = if (state.lastFailedAiPrompt != null) !state.isSendingAiMessage else !state.isLoading
+                    ) {
                         Text(if (state.lastFailedAiPrompt != null) "Retry Send" else "Retry")
                     }
                 }
@@ -233,6 +244,7 @@ fun AdminAiAgentScreen(
                     campaignAnalytics = state.aiCampaignAnalytics,
                     pendingConfirmation = state.aiPendingConfirmation,
                     isResolvingConfirmation = state.isResolvingConfirmation,
+                    exerciseDraftResult = state.aiExerciseDraftResult,
                     activeBulkJob = state.activeBulkJob,
                     bulkJobItemsPage = state.bulkJobItemsPage,
                     isLoadingBulkJobItems = state.isLoadingBulkJobItems,
@@ -251,6 +263,7 @@ fun AdminAiAgentScreen(
                     onResumeBulkJob = { jobId -> viewModel.resumeBulkGenerationJob(jobId) },
                     onDismissBulkJobItems = viewModel::dismissBulkJobItems,
                     onClearBulkJob = viewModel::clearActiveBulkJob,
+                    onDismissExerciseDraftResult = viewModel::dismissExerciseDraftResult,
                     onOpenExercise = onOpenExercise,
                     onResolveConfirmation = viewModel::resolvePendingConfirmation,
                     onInspectUser = { userId -> viewModel.inspectGlobalUser(userId, includeEmail = false) }
@@ -272,12 +285,14 @@ fun AdminAiAgentScreen(
                 )
                 2 -> AdminExerciseRecommendationsTab(
                     recommendations = state.aiRecommendations.filter { it.type == "EXERCISE" },
+                    skillStats = state.aiTrainingAnalytics?.skillFocusBreakdown.orEmpty(),
                     isGenerating = state.isGeneratingRecommendation,
                     isReviewing = state.isReviewingRecommendation,
-                    onGenerateForSkill = { skill ->
+                    onGenerateForSkill = { skill, trainingType ->
                         viewModel.generateAdminRecommendations(
                             type = "EXERCISE",
-                            targetSkill = skill
+                            targetSkill = skill,
+                            trainingType = trainingType
                         )
                     },
                     onApprove = { id, publishNow ->
@@ -355,6 +370,7 @@ private fun AdminAiChatTab(
     campaignAnalytics: GettingStartedCampaignAnalytics? = null,
     pendingConfirmation: AdminPendingConfirmation? = null,
     isResolvingConfirmation: Boolean = false,
+    exerciseDraftResult: ExerciseDraftBatchResult? = null,
     activeBulkJob: BulkExerciseGenerationJob? = null,
     bulkJobItemsPage: AdminPage<BulkExerciseGenerationItem>? = null,
     isLoadingBulkJobItems: Boolean = false,
@@ -369,6 +385,7 @@ private fun AdminAiChatTab(
     onResumeBulkJob: (Long) -> Unit = {},
     onDismissBulkJobItems: () -> Unit = {},
     onClearBulkJob: () -> Unit = {},
+    onDismissExerciseDraftResult: () -> Unit = {},
     onOpenExercise: (Long) -> Unit = {},
     onResolveConfirmation: (Boolean) -> Unit = {},
     onInspectUser: (Long) -> Unit = {}
@@ -521,6 +538,14 @@ private fun AdminAiChatTab(
                 onInspectItems = { outcome -> onLoadBulkJobItems(activeBulkJob.id, outcome, 0) },
                 onResume = { onResumeBulkJob(activeBulkJob.id) },
                 onDismiss = onClearBulkJob
+            )
+        }
+
+        if (exerciseDraftResult != null && activeBulkJob == null) {
+            ExerciseDraftBatchStatusCard(
+                result = exerciseDraftResult,
+                onOpenExercise = onOpenExercise,
+                onDismiss = onDismissExerciseDraftResult
             )
         }
 
@@ -1003,31 +1028,83 @@ private fun AdminAiInsightsTab(
         }
 
         training?.let { tr ->
+            var selectedAnalyticsTrainingType by rememberSaveable { mutableStateOf("CALISTHENICS") }
             Text(
                 text = "Skill Focus & Missing Progressions",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.Bold
             )
-            tr.skillFocusBreakdown.forEach { skill ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                listOf("CALISTHENICS" to "Calisthenics", "GYM" to "Gym / Weight Training").forEach { (typeKey, label) ->
+                    val count = tr.skillFocusBreakdown.count { it.trainingType.equals(typeKey, ignoreCase = true) }
+                    FilterChip(
+                        selected = selectedAnalyticsTrainingType == typeKey,
+                        onClick = { selectedAnalyticsTrainingType = typeKey },
+                        label = { Text("$label ($count)") }
+                    )
+                }
+            }
+            val filteredSkillStats = tr.skillFocusBreakdown.filter {
+                it.trainingType.equals(selectedAnalyticsTrainingType, ignoreCase = true)
+            }
+            val groupedByCat = filteredSkillStats.groupBy { it.category.ifBlank { "General" } }
+            groupedByCat.forEach { (catName, skillsInCategory) ->
+                var catExpanded by rememberSaveable(selectedAnalyticsTrainingType, catName) { mutableStateOf(true) }
                 Card(modifier = Modifier.fillMaxWidth()) {
-                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { catExpanded = !catExpanded },
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Text(skill.skillName, fontWeight = FontWeight.SemiBold)
-                            Text("${skill.existingExerciseCount} catalog exercises", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text(
-                            text = "Sessions: ${skill.sessionPerformancesCount} • Plans: ${skill.planReferencesCount} • PRs: ${skill.prCount}",
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        if (skill.missingProgressions.isNotEmpty()) {
                             Text(
-                                text = "Missing Progressions: ${skill.missingProgressions.joinToString(", ")}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.error
+                                text = "$catName (${skillsInCategory.size} skills)",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold
                             )
+                            Text(
+                                text = if (catExpanded) "Hide" else "Expand",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        if (catExpanded) {
+                            skillsInCategory.forEach { skill ->
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                                    modifier = Modifier.fillMaxWidth()
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                                    ) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween
+                                        ) {
+                                            Text(skill.skillName, fontWeight = FontWeight.SemiBold)
+                                            Text(
+                                                "${skill.existingExerciseCount} catalog exercises",
+                                                style = MaterialTheme.typography.bodySmall
+                                            )
+                                        }
+                                        Text(
+                                            text = "Sessions: ${skill.sessionPerformancesCount} • Plans: ${skill.planReferencesCount} • PRs: ${skill.prCount}",
+                                            style = MaterialTheme.typography.bodySmall
+                                        )
+                                        if (skill.missingProgressions.isNotEmpty()) {
+                                            Text(
+                                                text = "Missing Progressions: ${skill.missingProgressions.joinToString(", ")}",
+                                                style = MaterialTheme.typography.bodySmall,
+                                                color = MaterialTheme.colorScheme.error
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -1142,16 +1219,44 @@ private fun AdminAiInsightsTab(
 @Composable
 private fun AdminExerciseRecommendationsTab(
     recommendations: List<AdminAiRecommendation>,
+    skillStats: List<com.calisthenics.ai.domain.model.AdminSkillFocusStat> = emptyList(),
     isGenerating: Boolean,
     isReviewing: Boolean,
-    onGenerateForSkill: (String) -> Unit,
+    onGenerateForSkill: (String, String) -> Unit,
     onApprove: (Long, Boolean) -> Unit,
     onReject: (Long) -> Unit,
     onConfirmPublication: (Long) -> Unit,
     onOpenExercise: (Long) -> Unit
 ) {
-    val skills = listOf("Planche", "Front Lever", "Back Lever", "Handstand", "Muscle-up", "Human Flag")
-    var selectedSkill by rememberSaveable { mutableStateOf("Planche") }
+    val defaultCalisthenicsSkills = listOf(
+        "Planche", "Handstand Push Up (HSPU)", "Push-up Progressions", "Dip Progressions",
+        "Front Lever", "Back Lever", "One Arm Pull-up", "Muscle-up",
+        "Pistol Squat", "Shrimp Squat", "Nordic Curl",
+        "L-sit", "V-sit", "Dragon Flag", "Handstand", "Human Flag"
+    )
+    val defaultGymSkills = listOf(
+        "Bench Press", "Incline Bench Press", "Overhead Press", "Machine Chest Press",
+        "Barbell Row", "Lat Pulldown", "Seated Cable Row", "Weighted Pull-up",
+        "Barbell Squat", "Romanian Deadlift", "Leg Press", "Leg Extension", "Leg Curl", "Calf Raise",
+        "Cable Crunch", "Lateral Raise", "Bicep Curl", "Triceps Extension", "Face Pull"
+    )
+    var selectedTrainingType by rememberSaveable { mutableStateOf("CALISTHENICS") }
+    val skills = remember(selectedTrainingType, skillStats) {
+        val backendSkills = skillStats
+            .filter { it.trainingType.equals(selectedTrainingType, ignoreCase = true) }
+            .map { it.skillName }
+            .distinct()
+        if (backendSkills.isNotEmpty()) {
+            backendSkills
+        } else if (selectedTrainingType == "GYM") {
+            defaultGymSkills
+        } else {
+            defaultCalisthenicsSkills
+        }
+    }
+    var selectedSkill by rememberSaveable(selectedTrainingType) {
+        mutableStateOf(skills.firstOrNull() ?: "Planche")
+    }
 
     Column(
         modifier = Modifier.fillMaxSize(),
@@ -1162,6 +1267,15 @@ private fun AdminExerciseRecommendationsTab(
             style = MaterialTheme.typography.titleMedium,
             fontWeight = FontWeight.Bold
         )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf("CALISTHENICS" to "Calisthenics", "GYM" to "Gym / Weight Training").forEach { (typeKey, label) ->
+                FilterChip(
+                    selected = selectedTrainingType == typeKey,
+                    onClick = { selectedTrainingType = typeKey },
+                    label = { Text(label) }
+                )
+            }
+        }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1177,7 +1291,7 @@ private fun AdminExerciseRecommendationsTab(
             }
         }
         Button(
-            onClick = { onGenerateForSkill(selectedSkill) },
+            onClick = { onGenerateForSkill(selectedSkill, selectedTrainingType) },
             enabled = !isGenerating,
             modifier = Modifier.fillMaxWidth()
         ) {
@@ -1197,74 +1311,108 @@ private fun AdminExerciseRecommendationsTab(
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 items(recommendations, key = { it.id }) { rec ->
+                    var isExpanded by rememberSaveable(rec.id) { mutableStateOf(false) }
                     Card(modifier = Modifier.fillMaxWidth()) {
-                        Column(
-                            modifier = Modifier.padding(14.dp),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
+                        Column(modifier = Modifier.fillMaxWidth()) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .defaultMinSize(minHeight = 46.dp)
+                                    .clickable { isExpanded = !isExpanded }
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
                                 horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
-                                Text(rec.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f))
-                                PriorityBadge(rec.priority)
-                            }
-                            Text(
-                                text = "Status: ${rec.status}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                            rec.exerciseDetails?.let { ex ->
-                                Text("Category: ${ex.category} • Difficulty: ${ex.difficulty}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
-                                ex.targetSkill?.let { Text("Skill: $it (${ex.progressionLevel ?: "Progression"})", style = MaterialTheme.typography.bodySmall) }
-                                ex.equipment?.let { Text("Equipment: $it", style = MaterialTheme.typography.bodySmall) }
-                                ex.targetMuscles?.let { Text("Target Muscles: $it", style = MaterialTheme.typography.bodySmall) }
-                                ex.prerequisites?.let { Text("Prerequisites: $it", style = MaterialTheme.typography.bodySmall) }
-                                ex.description?.let { Text("Description: $it", style = MaterialTheme.typography.bodySmall) }
-                                ex.whyAdd?.let { Text("Why Add: $it", style = MaterialTheme.typography.bodySmall) }
-                            } ?: rec.rationale?.let {
-                                Text(it, style = MaterialTheme.typography.bodySmall)
+                                Text(
+                                    text = rec.title,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.weight(1f)
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Icon(
+                                    imageVector = if (isExpanded) LucideIcons.ChevronUp else LucideIcons.ChevronDown,
+                                    contentDescription = if (isExpanded) "Collapse ${rec.title}" else "Expand ${rec.title}",
+                                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    modifier = Modifier.size(18.dp)
+                                )
                             }
 
-                            HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
-
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            AnimatedVisibility(
+                                visible = isExpanded,
+                                enter = expandVertically() + fadeIn(),
+                                exit = shrinkVertically() + fadeOut()
                             ) {
-                                when (rec.status) {
-                                    "DRAFT", "PENDING_APPROVAL" -> {
-                                        Button(
-                                            enabled = !isReviewing,
-                                            onClick = { onApprove(rec.id, false) }
-                                        ) {
-                                            Text("Approve (Draft)")
-                                        }
-                                        OutlinedButton(
-                                            enabled = !isReviewing,
-                                            onClick = { onReject(rec.id) }
-                                        ) {
-                                            Text("Reject")
-                                        }
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "Status: ${rec.status}",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary
+                                        )
+                                        PriorityBadge(rec.priority)
                                     }
-                                    "APPROVED" -> {
-                                        Button(
-                                            enabled = !isReviewing,
-                                            onClick = { onConfirmPublication(rec.id) }
-                                        ) {
-                                            Text("Confirm Publication")
-                                        }
-                                        rec.createdResourceId?.let { exId ->
-                                            OutlinedButton(onClick = { onOpenExercise(exId) }) {
-                                                Text("Edit Exercise #$exId")
+                                    rec.exerciseDetails?.let { ex ->
+                                        Text("Category: ${ex.category} • Difficulty: ${ex.difficulty}", style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.SemiBold)
+                                        ex.targetSkill?.let { Text("Skill: $it (${ex.progressionLevel ?: "Progression"})", style = MaterialTheme.typography.bodySmall) }
+                                        ex.equipment?.let { Text("Equipment: $it", style = MaterialTheme.typography.bodySmall) }
+                                        ex.targetMuscles?.let { Text("Target Muscles: $it", style = MaterialTheme.typography.bodySmall) }
+                                        ex.prerequisites?.let { Text("Prerequisites: $it", style = MaterialTheme.typography.bodySmall) }
+                                        ex.description?.let { Text("Description: $it", style = MaterialTheme.typography.bodySmall) }
+                                        ex.whyAdd?.let { Text("Why Add: $it", style = MaterialTheme.typography.bodySmall) }
+                                    } ?: rec.rationale?.let {
+                                        Text(it, style = MaterialTheme.typography.bodySmall)
+                                    }
+
+                                    HorizontalDivider(modifier = Modifier.padding(vertical = 4.dp))
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        when (rec.status) {
+                                            "DRAFT", "PENDING_APPROVAL" -> {
+                                                Button(
+                                                    enabled = !isReviewing,
+                                                    onClick = { onApprove(rec.id, false) }
+                                                ) {
+                                                    Text("Approve (Draft)")
+                                                }
+                                                OutlinedButton(
+                                                    enabled = !isReviewing,
+                                                    onClick = { onReject(rec.id) }
+                                                ) {
+                                                    Text("Reject")
+                                                }
                                             }
-                                        }
-                                    }
-                                    "IMPLEMENTED" -> {
-                                        rec.createdResourceId?.let { exId ->
-                                            OutlinedButton(onClick = { onOpenExercise(exId) }) {
-                                                Text("View Published Exercise #$exId")
+                                            "APPROVED" -> {
+                                                Button(
+                                                    enabled = !isReviewing,
+                                                    onClick = { onConfirmPublication(rec.id) }
+                                                ) {
+                                                    Text("Confirm Publication")
+                                                }
+                                                rec.createdResourceId?.let { exId ->
+                                                    OutlinedButton(onClick = { onOpenExercise(exId) }) {
+                                                        Text("Edit Exercise #$exId")
+                                                    }
+                                                }
+                                            }
+                                            "IMPLEMENTED" -> {
+                                                rec.createdResourceId?.let { exId ->
+                                                    OutlinedButton(onClick = { onOpenExercise(exId) }) {
+                                                        Text("View Published Exercise #$exId")
+                                                    }
+                                                }
                                             }
                                         }
                                     }
@@ -1950,6 +2098,97 @@ private fun AdminUserDossierDialog(
             }
         }
     )
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ExerciseDraftBatchStatusCard(
+    result: ExerciseDraftBatchResult,
+    onOpenExercise: (Long) -> Unit,
+    onDismiss: () -> Unit
+) {
+    val isSuccess = result.success
+    val containerColor = if (isSuccess) {
+        MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f)
+    } else {
+        MaterialTheme.colorScheme.errorContainer.copy(alpha = 0.7f)
+    }
+    val summaryText = when {
+        isSuccess && result.createdCount > 0 -> {
+            val target = if (result.requestedCount > 0) result.requestedCount else result.createdCount
+            "Successfully generated and saved ${result.createdCount}/$target exercises."
+        }
+        isSuccess -> result.message ?: "Existing catalog drafts preserved without duplicates."
+        result.requestedCount > 0 ->
+            "Generated ${result.validCount}/${result.requestedCount} valid exercises. No exercises were saved. Please retry."
+        else -> result.errorMessage ?: "Validation failed — no exercises were saved. Please retry."
+    }
+
+    Card(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        colors = CardDefaults.cardColors(containerColor = containerColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = if (isSuccess) "Exercise Draft Generation Complete" else "Exercise Draft Generation Incomplete",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = if (isSuccess) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
+                )
+                TextButton(onClick = onDismiss) {
+                    Text("Dismiss")
+                }
+            }
+            Text(
+                text = summaryText,
+                style = MaterialTheme.typography.bodyMedium,
+                fontWeight = FontWeight.Medium,
+                color = if (isSuccess) MaterialTheme.colorScheme.onSecondaryContainer else MaterialTheme.colorScheme.onErrorContainer
+            )
+            if (result.duplicateCount > 0 || result.rejectedCount > 0 || result.retryCount > 0) {
+                Text(
+                    text = "Valid: ${result.validCount}/${result.requestedCount} • Duplicates skipped: ${result.duplicateCount} • Rejected: ${result.rejectedCount} • Refill retries: ${result.retryCount}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            if (!isSuccess && result.validationErrors.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    result.validationErrors.take(4).forEach { reason ->
+                        Text(
+                            text = "• $reason",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onErrorContainer
+                        )
+                    }
+                }
+            }
+            val displayExercises = result.createdExercises.ifEmpty { result.existingDrafts }
+            if (displayExercises.isNotEmpty()) {
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    displayExercises.take(10).forEach { ex ->
+                        AssistChip(
+                            onClick = { onOpenExercise(ex.id) },
+                            label = { Text(ex.name, style = MaterialTheme.typography.labelSmall) }
+                        )
+                    }
+                }
+            }
+        }
+    }
 }
 
 private fun formatPct(value: Double): String = String.format(Locale.US, "%.1f%%", value)

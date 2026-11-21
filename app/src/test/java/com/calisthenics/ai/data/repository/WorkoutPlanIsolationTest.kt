@@ -292,6 +292,11 @@ class WorkoutPlanIsolationTest {
             trigger.value++
         }
 
+        override suspend fun deleteExercisesForDay(ownerUserId: Long, dayId: Long) {
+            exercises.removeAll { it.ownerUserId == ownerUserId && it.dayId == dayId }
+            trigger.value++
+        }
+
         override suspend fun deletePlan(ownerUserId: Long, planId: Long) {
             plans.removeAll { it.ownerUserId == ownerUserId && it.id == planId }
             trigger.value++

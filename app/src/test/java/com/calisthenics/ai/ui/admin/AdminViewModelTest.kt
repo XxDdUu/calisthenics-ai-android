@@ -1,6 +1,11 @@
 package com.calisthenics.ai.ui.admin
 
+import com.calisthenics.ai.data.mapper.toDomain
+import com.calisthenics.ai.data.remote.api.ResponseMappingException
+import com.calisthenics.ai.data.remote.dto.AdminAiChatResponseDto
 import com.calisthenics.ai.domain.model.AdminAiChatResponse
+import com.google.gson.Gson
+import kotlinx.coroutines.CompletableDeferred
 import com.calisthenics.ai.domain.model.AdminAiConversationSummary
 import com.calisthenics.ai.domain.model.AdminAiMessage
 import com.calisthenics.ai.domain.model.AdminAiRecommendation
@@ -1263,5 +1268,211 @@ class AdminViewModelTest {
         advanceUntilIdle()
         assertEquals(1, viewModel.uiState.value.bulkJobItemsPage?.content?.size)
         assertEquals("Barbell Front Squat", viewModel.uiState.value.bulkJobItemsPage?.content?.first()?.exerciseName)
+    }
+
+    @Test
+    fun `regression prompts across handstand planche front lever and rings succeed without null collection crash`() = runTest {
+        val prompts = listOf(
+            "generate 10 exercise for handstand push up",
+            "generate 5 exercises for planche",
+            "generate 10 exercises for front lever",
+            "generate exercises for handstand push up",
+            "generate 5 exercises with gymnastic rings"
+        )
+        val gson = Gson()
+        val viewModel = AdminViewModel(adminRepository, authRepository)
+        coEvery { adminRepository.getAdminAiConversations() } returns Result.success(emptyList())
+        coEvery { adminRepository.getAdminAiRecommendations(any(), any()) } returns Result.success(emptyList())
+
+        prompts.forEachIndexed { idx, prompt ->
+            val convId = 300L + idx
+            val rawJson = """
+                {
+                  "conversationId": $convId,
+                  "assistantMessage": {
+                    "id": ${idx + 1},
+                    "conversationId": $convId,
+                    "role": "assistant",
+                    "content": "Completed: $prompt",
+                    "intent": "EXERCISE_DRAFT_CREATION"
+                  },
+                  "intent": "EXERCISE_DRAFT_CREATION",
+                  "recommendations": null,
+                  "executedTools": null,
+                  "matchedUsers": null,
+                  "activeCampaigns": null,
+                  "proCandidates": null,
+                  "createdExercises": null,
+                  "missingDataNotes": null,
+                  "suggestedFollowUps": null
+                }
+            """.trimIndent()
+            val mappedResponse = gson.fromJson(rawJson, AdminAiChatResponseDto::class.java).toDomain()
+            coEvery {
+                adminRepository.sendAdminAiChatIdempotent(any(), prompt, "LAST_30_DAYS", null, null, any())
+            } returns Result.success(mappedResponse)
+
+            viewModel.sendAdminAiMessage(prompt)
+            advanceUntilIdle()
+
+            val state = viewModel.uiState.value
+            assertFalse("Failed for prompt '$prompt': ${state.error}", state.isSendingAiMessage)
+            assertEquals(null, state.error)
+            assertEquals(null, state.lastFailedAiPrompt)
+            assertEquals(convId, state.activeAiConversationId)
+            assertTrue(state.aiMessages.any { it.content == "Completed: $prompt" })
+        }
+    }
+
+    @Test
+    fun `malformed response surfaces controlled error and rapid Retry Send prevents duplicate requests`() = runTest {
+        val viewModel = AdminViewModel(adminRepository, authRepository)
+        val deferred = CompletableDeferred<Result<AdminAiChatResponse>>()
+        var attempt = 0
+        val capturedKeys = mutableListOf<String?>()
+
+        coEvery { adminRepository.getAdminAiConversations() } returns Result.success(emptyList())
+        coEvery { adminRepository.getAdminAiRecommendations(any(), any()) } returns Result.success(emptyList())
+        coEvery {
+            adminRepository.sendAdminAiChatIdempotent(
+                conversationId = any(),
+                message = "generate 10 exercise for handstand push up",
+                range = "LAST_30_DAYS",
+                startDate = null,
+                endDate = null,
+                idempotencyKey = any()
+            )
+        } coAnswers {
+            capturedKeys += arg<String?>(5)
+            attempt++
+            if (attempt == 1) {
+                Result.failure(ResponseMappingException("Admin AI response is missing assistant message."))
+            } else {
+                deferred.await()
+            }
+        }
+
+        viewModel.sendAdminAiMessage("generate 10 exercise for handstand push up")
+        advanceUntilIdle()
+
+        val errorState = viewModel.uiState.value
+        assertEquals("Admin AI response is missing assistant message.", errorState.error)
+        assertEquals("generate 10 exercise for handstand push up", errorState.lastFailedAiPrompt)
+
+        // Rapid double-tap on Retry Send must only issue ONE in-flight request
+        viewModel.retryLastAiMessage()
+        assertTrue(viewModel.uiState.value.isSendingAiMessage)
+        viewModel.retryLastAiMessage()
+
+        deferred.complete(
+            Result.success(
+                AdminAiChatResponse(
+                    conversationId = 500L,
+                    conversationTitle = "Handstand Push-Up",
+                    userMessage = AdminAiMessage(1L, 500L, "USER", "generate 10 exercise for handstand push up", null, null),
+                    assistantMessage = AdminAiMessage(2L, 500L, "ASSISTANT", "Done", "EXERCISE_DRAFT_CREATION", null),
+                    intent = "EXERCISE_DRAFT_CREATION",
+                    recommendations = emptyList(),
+                    platformOverview = null,
+                    trainingAnalytics = null,
+                    suggestedFollowUps = emptyList()
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertEquals(2, capturedKeys.size)
+        assertEquals(capturedKeys[0], capturedKeys[1])
+        assertEquals(null, viewModel.uiState.value.error)
+        assertEquals(null, viewModel.uiState.value.lastFailedAiPrompt)
+        assertFalse(viewModel.uiState.value.isSendingAiMessage)
+    }
+
+    @Test
+    fun `exerciseDraftResult maps exact count success and partial failure without null collection crash`() = runTest {
+        val viewModel = AdminViewModel(adminRepository, authRepository)
+        coEvery { adminRepository.getAdminAiConversations() } returns Result.success(emptyList())
+        coEvery { adminRepository.getAdminAiRecommendations(any(), any()) } returns Result.success(emptyList())
+        coEvery { adminRepository.getExercises(any(), any(), any(), any(), any(), any()) } returns Result.success(
+            AdminPage(emptyList(), 0, 20, 0, 0, false)
+        )
+        coEvery { adminRepository.getExerciseStats() } returns Result.success(
+            com.calisthenics.ai.domain.model.AdminExerciseStats(0, 0, 0, 0)
+        )
+
+        val gson = com.google.gson.Gson()
+        val successJson = """
+            {
+              "conversationId": 701,
+              "conversationTitle": "Handstand Push Up",
+              "assistantMessage": { "id": 10, "conversationId": 701, "role": "ASSISTANT", "content": "Successfully generated and saved 10/10 exercises.", "intent": "EXERCISE_DRAFT_CREATION" },
+              "intent": "EXERCISE_DRAFT_CREATION",
+              "createdExercises": [],
+              "exerciseDraftResult": {
+                "success": true,
+                "validationFailed": false,
+                "category": "PUSH",
+                "requestedCount": 10,
+                "createdCount": 10,
+                "validCount": 10,
+                "duplicateCount": 2,
+                "rejectedCount": 0,
+                "retryCount": 1,
+                "validationErrors": null,
+                "createdExercises": null,
+                "existingDrafts": null,
+                "message": "Successfully generated and saved 10/10 exercises."
+              }
+            }
+        """.trimIndent()
+        val successMapped = gson.fromJson(successJson, com.calisthenics.ai.data.remote.dto.AdminAiChatResponseDto::class.java).toDomain()
+        coEvery {
+            adminRepository.sendAdminAiChatIdempotent(any(), "Generate 10 exercises for Handstand Push Up", "LAST_30_DAYS", null, null, any())
+        } returns Result.success(successMapped)
+
+        viewModel.sendAdminAiMessage("Generate 10 exercises for Handstand Push Up")
+        advanceUntilIdle()
+
+        val successState = viewModel.uiState.value
+        assertEquals(true, successState.aiExerciseDraftResult?.success)
+        assertEquals(10, successState.aiExerciseDraftResult?.createdCount)
+        assertEquals(10, successState.aiExerciseDraftResult?.requestedCount)
+        assertEquals(2, successState.aiExerciseDraftResult?.duplicateCount)
+        assertEquals(1, successState.aiExerciseDraftResult?.retryCount)
+        assertEquals(emptyList<String>(), successState.aiExerciseDraftResult?.validationErrors)
+
+        val partialJson = """
+            {
+              "conversationId": 701,
+              "assistantMessage": { "id": 11, "conversationId": 701, "role": "ASSISTANT", "content": "Generated 8/10 valid exercises. No exercises were saved. Please retry.", "intent": "EXERCISE_DRAFT_CREATION" },
+              "intent": "EXERCISE_DRAFT_CREATION",
+              "exerciseDraftResult": {
+                "success": false,
+                "validationFailed": true,
+                "errorMessage": "Generated 8/10 valid exercises. No exercises were saved. Please retry.",
+                "failureReasonCode": "PARTIAL_COUNT",
+                "requestedCount": 10,
+                "createdCount": 0,
+                "validCount": 8,
+                "retryCount": 3,
+                "validationErrors": null
+              }
+            }
+        """.trimIndent()
+        val partialMapped = gson.fromJson(partialJson, com.calisthenics.ai.data.remote.dto.AdminAiChatResponseDto::class.java).toDomain()
+        coEvery {
+            adminRepository.sendAdminAiChatIdempotent(any(), "Retry 10 HSPU", "LAST_30_DAYS", null, null, any())
+        } returns Result.success(partialMapped)
+
+        viewModel.sendAdminAiMessage("Retry 10 HSPU")
+        advanceUntilIdle()
+
+        val partialState = viewModel.uiState.value
+        assertEquals(false, partialState.aiExerciseDraftResult?.success)
+        assertEquals(8, partialState.aiExerciseDraftResult?.validCount)
+        assertEquals(10, partialState.aiExerciseDraftResult?.requestedCount)
+        assertEquals(0, partialState.aiExerciseDraftResult?.createdCount)
+        assertEquals(3, partialState.aiExerciseDraftResult?.retryCount)
+        assertEquals(emptyList<String>(), partialState.aiExerciseDraftResult?.validationErrors)
     }
 }

@@ -24,9 +24,9 @@ data class GettingStartedEnrollPreviewDto(
     @SerializedName("alreadyEnrolled") val alreadyEnrolled: Boolean = false,
     @SerializedName("alreadyAddedToWorkoutPlan") val alreadyAddedToWorkoutPlan: Boolean = false,
     @SerializedName("startDate") val startDate: String? = null,
-    @SerializedName("plannedDates") val plannedDates: List<String> = emptyList(),
+    @SerializedName("plannedDates") val plannedDates: List<String>? = emptyList(),
     @SerializedName("hasConflicts") val hasConflicts: Boolean = false,
-    @SerializedName("conflicts") val conflicts: List<GettingStartedScheduleConflictDto> = emptyList()
+    @SerializedName("conflicts") val conflicts: List<GettingStartedScheduleConflictDto>? = emptyList()
 )
 
 data class GettingStartedDayProgressDto(
@@ -56,7 +56,7 @@ data class GettingStartedDayResponseDto(
     @SerializedName("dayNumber") val dayNumber: Int,
     @SerializedName("title") val title: String,
     @SerializedName("description") val description: String? = null,
-    @SerializedName("exercises") val exercises: List<GettingStartedExerciseResponseDto> = emptyList(),
+    @SerializedName("exercises") val exercises: List<GettingStartedExerciseResponseDto>? = emptyList(),
     @SerializedName("status") val status: String = "NOT_STARTED",
     @SerializedName("completed") val completed: Boolean = false,
     @SerializedName("scheduledDate") val scheduledDate: String? = null,
@@ -77,8 +77,8 @@ data class GettingStartedEnrollmentResponseDto(
     @SerializedName("enrolledAt") val enrolledAt: String? = null,
     @SerializedName("startedAt") val startedAt: String? = null,
     @SerializedName("completedAt") val completedAt: String? = null,
-    @SerializedName("completedDays") val completedDays: List<Int> = emptyList(),
-    @SerializedName("dayProgress") val dayProgress: List<GettingStartedDayProgressDto> = emptyList(),
+    @SerializedName("completedDays") val completedDays: List<Int>? = emptyList(),
+    @SerializedName("dayProgress") val dayProgress: List<GettingStartedDayProgressDto>? = emptyList(),
     @SerializedName("completedDaysCount") val completedDaysCount: Int = 0,
     @SerializedName("totalDays") val totalDays: Int = 3,
     @SerializedName("isCompleted") val isCompleted: Boolean = false
@@ -98,7 +98,7 @@ data class GettingStartedProgramResponseDto(
     @SerializedName("publishedAt") val publishedAt: String? = null,
     @SerializedName("eligible") val eligible: Boolean = true,
     @SerializedName("userDismissalState") val userDismissalState: String? = null,
-    @SerializedName("days") val days: List<GettingStartedDayResponseDto> = emptyList(),
+    @SerializedName("days") val days: List<GettingStartedDayResponseDto>? = emptyList(),
     @SerializedName("enrollment") val enrollment: GettingStartedEnrollmentResponseDto? = null
 )
 

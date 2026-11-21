@@ -36,6 +36,12 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindSkillCatalogRepository(
+        impl: com.calisthenics.ai.data.repository.SkillCatalogRepositoryImpl
+    ): com.calisthenics.ai.domain.repository.SkillCatalogRepository
+
+    @Binds
+    @Singleton
     abstract fun bindWorkoutPlanRepository(
         impl: WorkoutPlanRepositoryImpl
     ): WorkoutPlanRepository

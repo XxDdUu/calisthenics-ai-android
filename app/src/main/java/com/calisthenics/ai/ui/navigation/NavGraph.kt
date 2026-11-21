@@ -1341,7 +1341,9 @@ fun NavGraph(
                 }
                 composable(Screen.ProgressionSelection.route) {
                     ProgressionSelectionScreen(
-                        onProgressionConfirmed = { id, name -> navController.navigate(Screen.VideoSelection.createRoute(id, name)) },
+                        onProgressionConfirmed = { id, name, code ->
+                            navController.navigate(Screen.VideoSelection.createRoute(id, name, code))
+                        },
                         onBackClick = { navController.popBackStack() }
                     )
                 }

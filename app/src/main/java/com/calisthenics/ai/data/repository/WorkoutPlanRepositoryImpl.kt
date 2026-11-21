@@ -144,6 +144,11 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
                 if (isSessionStillActive(ownerSession)) {
                     val planEntities = plans.map { it.toEntity(ownerSession.userId) }
                     workoutScheduleDao.syncPersonalPlans(ownerSession.userId, planEntities)
+                    for (plan in plans) {
+                        if (plan.days.isNotEmpty()) {
+                            savePlanDetailsToRoom(ownerSession.userId, plan)
+                        }
+                    }
                 }
 
                 plans
@@ -154,6 +159,13 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         }
         val cached = loadAllPlansFromRoom(ownerSession.userId)
         if (cached.isNotEmpty()) cached else emptyList()
+    }
+
+    override suspend fun refreshWorkoutPlansCache() {
+        if (connectivityMonitor.isConnected()) {
+            runCatching { getPlans() }
+        }
+        _planCacheInvalidations.tryEmit(Unit)
     }
 
     override suspend fun getClientPersonalPlans(clientId: Long): Result<List<UserWorkoutPlan>> = runCatching {
@@ -297,19 +309,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
 
                 val domainPlan = planDto.toDomain(dayExercisesMap)
                 if (isSessionStillActive(ownerSession)) {
-                    val existingEntity = workoutScheduleDao.getPlanById(ownerSession.userId, id)
-                    val planEntity = domainPlan.toEntity(
-                        ownerUserId = ownerSession.userId,
-                        isCoachAssigned = existingEntity?.isCoachAssigned ?: false,
-                        coachName = existingEntity?.coachName,
-                        assignmentId = existingEntity?.assignmentId,
-                        isActive = existingEntity?.isActive ?: domainPlan.isActive
-                    )
-                    val dayEntities = domainPlan.days.map { it.toEntity(ownerSession.userId, id) }
-                    val exerciseEntities = domainPlan.days.flatMap { day ->
-                        day.exercises.map { it.toEntity(ownerSession.userId, id, day.id) }
-                    }
-                    workoutScheduleDao.saveFullPlan(planEntity, dayEntities, exerciseEntities)
+                    savePlanDetailsToRoom(ownerSession.userId, domainPlan)
                 }
                 domainPlan
             }
@@ -327,6 +327,22 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         // Fallback to Room Database for this owner only
         loadPlanFromRoom(ownerSession.userId, id)
             ?: throw IllegalStateException("Cached plan #$id is not available offline.")
+    }
+
+    private suspend fun savePlanDetailsToRoom(ownerUserId: Long, plan: UserWorkoutPlan) {
+        val existingEntity = workoutScheduleDao.getPlanById(ownerUserId, plan.id)
+        val planEntity = plan.toEntity(
+            ownerUserId = ownerUserId,
+            isCoachAssigned = existingEntity?.isCoachAssigned ?: false,
+            coachName = existingEntity?.coachName,
+            assignmentId = existingEntity?.assignmentId,
+            isActive = existingEntity?.isActive ?: plan.isActive
+        )
+        val dayEntities = plan.days.map { it.toEntity(ownerUserId, plan.id) }
+        val exerciseEntities = plan.days.flatMap { day ->
+            day.exercises.map { it.toEntity(ownerUserId, plan.id, day.id) }
+        }
+        workoutScheduleDao.saveFullPlan(planEntity, dayEntities, exerciseEntities)
     }
 
     private suspend fun persistResolutionToRoom(
@@ -459,6 +475,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         val created = remoteDataSource.createWorkoutPlan(request).toDomain()
         if (isSessionStillActive(ownerSession)) {
             workoutScheduleDao.insertPlan(created.toEntity(ownerSession.userId))
+            _planCacheInvalidations.tryEmit(Unit)
         }
         created
     }
@@ -485,6 +502,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         val updated = remoteDataSource.updateWorkoutPlan(id, request).toDomain()
         if (isSessionStillActive(ownerSession)) {
             workoutScheduleDao.insertPlan(updated.toEntity(ownerSession.userId))
+            _planCacheInvalidations.tryEmit(Unit)
         }
         updated
     }
@@ -535,6 +553,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
                 updated.days.map { it.toEntity(ownerSession.userId, id) },
                 updated.days.flatMap { day -> day.exercises.map { it.toEntity(ownerSession.userId, id, day.id) } }
             )
+            _planCacheInvalidations.tryEmit(Unit)
         }
         updated
     }
@@ -569,9 +588,9 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         if (connectivityMonitor.isConnected()) {
             val remoteResult = runCatching {
                 val exercises = remoteDataSource.getWorkoutPlanDayExercises(planId, dayId).map { it.toDomain() }
-                if (exercises.isNotEmpty() && isSessionStillActive(ownerSession)) {
+                if (isSessionStillActive(ownerSession)) {
                     val entities = exercises.map { it.toEntity(ownerSession.userId, planId, dayId) }
-                    workoutScheduleDao.insertExercises(entities)
+                    workoutScheduleDao.replaceExercisesForDay(ownerSession.userId, dayId, entities)
                 }
                 exercises
             }
@@ -603,7 +622,9 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
             displayOrder = displayOrder,
             notes = notes?.takeIf { it.isNotBlank() }
         )
-        remoteDataSource.addExerciseToWorkoutPlanDay(planId, dayId, request).toDomain()
+        val created = remoteDataSource.addExerciseToWorkoutPlanDay(planId, dayId, request).toDomain()
+        _planCacheInvalidations.tryEmit(Unit)
+        created
     }
 
     override suspend fun updateExercise(
@@ -628,7 +649,9 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
             displayOrder = displayOrder,
             notes = notes?.takeIf { it.isNotBlank() }
         )
-        remoteDataSource.updateWorkoutPlanExercise(planId, dayId, assignmentId, request).toDomain()
+        val updated = remoteDataSource.updateWorkoutPlanExercise(planId, dayId, assignmentId, request).toDomain()
+        _planCacheInvalidations.tryEmit(Unit)
+        updated
     }
 
     override suspend fun updateDayExercises(
@@ -637,6 +660,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         exercises: List<UserWorkoutPlanExercise>
     ): Result<List<UserWorkoutPlanExercise>> = runCatching {
         check(connectivityMonitor.isConnected()) { "Cannot modify exercises while offline." }
+        val ownerSession = captureOwnerSession()
         val request = WorkoutDayExercisesBatchRequestDto(
             exercises = exercises.mapIndexed { index, ex ->
                 WorkoutPlanExerciseRequestDto(
@@ -651,12 +675,35 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
                 )
             }
         )
-        remoteDataSource.updateWorkoutPlanDayExercises(planId, dayId, request).map { it.toDomain() }
+        val synced = remoteDataSource.updateWorkoutPlanDayExercises(planId, dayId, request).map { it.toDomain() }
+        if (ownerSession != null && isSessionStillActive(ownerSession)) {
+            workoutScheduleDao.replaceExercisesForDay(
+                ownerSession.userId,
+                dayId,
+                synced.map { it.toEntity(ownerSession.userId, planId, dayId) }
+            )
+            _planCacheInvalidations.tryEmit(Unit)
+        }
+        synced
     }
 
     override suspend fun removeExercise(planId: Long, dayId: Long, assignmentId: Long): Result<Unit> = runCatching {
         check(connectivityMonitor.isConnected()) { "Cannot modify exercises while offline." }
+        val ownerSession = captureOwnerSession()
         remoteDataSource.removeExerciseFromWorkoutPlanDay(planId, dayId, assignmentId)
+        if (ownerSession != null && isSessionStillActive(ownerSession)) {
+            val remaining = runCatching {
+                remoteDataSource.getWorkoutPlanDayExercises(planId, dayId).map { it.toDomain() }
+            }.getOrNull()
+            if (remaining != null) {
+                workoutScheduleDao.replaceExercisesForDay(
+                    ownerSession.userId,
+                    dayId,
+                    remaining.map { it.toEntity(ownerSession.userId, planId, dayId) }
+                )
+            }
+            _planCacheInvalidations.tryEmit(Unit)
+        }
     }
 
     // --- Backward-Compatibility Local Snapshot Implementation ---
@@ -724,7 +771,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         preferredSplit: String?,
         startDate: String?,
         durationWeeks: Int?
-    ): Result<AiWorkoutPlanPreview> = runCatching {
+    ): Result<AiWorkoutPlanPreview> = mapAiWorkoutResponse {
         check(connectivityMonitor.isConnected()) { "Cannot generate AI workout plans while offline." }
         val request = GenerateAiWorkoutPlanRequestDto(
             prompt = prompt.trim(),
@@ -734,21 +781,55 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
             startDate = startDate,
             durationWeeks = durationWeeks
         )
-        remoteDataSource.generateAiWorkoutPlan(request).toDomain()
+        remoteDataSource.generateAiWorkoutPlan(request)
     }
 
     override suspend fun modifyAiWorkoutPlan(
         prompt: String,
         currentPlan: AiWorkoutPlanPreview,
         clientId: Long?
-    ): Result<AiWorkoutPlanPreview> = runCatching {
+    ): Result<AiWorkoutPlanPreview> = mapAiWorkoutResponse {
         check(connectivityMonitor.isConnected()) { "Cannot modify AI workout plans while offline." }
         val request = ModifyAiWorkoutPlanRequestDto(
             prompt = prompt.trim(),
             currentPlan = currentPlan.toDto(),
             clientId = clientId
         )
-        remoteDataSource.modifyAiWorkoutPlan(request).toDomain()
+        remoteDataSource.modifyAiWorkoutPlan(request)
+    }
+
+    private suspend inline fun mapAiWorkoutResponse(
+        crossinline fetch: suspend () -> com.calisthenics.ai.data.remote.dto.AiWorkoutPlanPreviewDto
+    ): Result<AiWorkoutPlanPreview> {
+        val dto = try {
+            fetch()
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (t: Throwable) {
+            if (com.calisthenics.ai.data.remote.api.NetworkErrorParser.isMalformedJsonOrEof(t)) {
+                return Result.failure(
+                    com.calisthenics.ai.data.remote.api.ResponseParsingException(
+                        message = "Unable to read AI workout plan response. Please try again.",
+                        cause = t
+                    )
+                )
+            }
+            return Result.failure(t)
+        }
+        return try {
+            Result.success(dto.toDomain())
+        } catch (ce: kotlinx.coroutines.CancellationException) {
+            throw ce
+        } catch (rme: com.calisthenics.ai.data.remote.api.ResponseMappingException) {
+            Result.failure(rme)
+        } catch (t: Throwable) {
+            Result.failure(
+                com.calisthenics.ai.data.remote.api.ResponseMappingException(
+                    message = "Unable to process AI workout plan response.",
+                    cause = t
+                )
+            )
+        }
     }
 
     override suspend fun commitAiWorkoutPlan(

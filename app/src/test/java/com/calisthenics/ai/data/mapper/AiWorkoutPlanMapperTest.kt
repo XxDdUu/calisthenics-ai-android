@@ -130,9 +130,9 @@ class AiWorkoutPlanMapperTest {
         assertEquals(dto.planName, mappedDto.planName)
         assertEquals(dto.splitType, mappedDto.splitType)
         assertEquals(dto.durationWeeks, mappedDto.durationWeeks)
-        assertEquals(1, mappedDto.sessions.size)
-        assertEquals("TUESDAY", mappedDto.sessions[0].dayOfWeek)
-        assertEquals(8, mappedDto.sessions[0].exercises[0].reps)
+        assertEquals(1, mappedDto.sessions?.size)
+        assertEquals("TUESDAY", mappedDto.sessions?.get(0)?.dayOfWeek)
+        assertEquals(8, mappedDto.sessions?.get(0)?.exercises?.get(0)?.reps)
     }
 
     @Test

@@ -1,8 +1,11 @@
 package com.calisthenics.ai.data.remote.api
 
 import com.google.gson.JsonObject
+import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
+import com.google.gson.stream.MalformedJsonException
 import retrofit2.HttpException
+import java.io.EOFException
 import java.io.IOException
 import java.net.ConnectException
 import java.net.SocketTimeoutException
@@ -22,6 +25,25 @@ class ApiHttpException(
     cause: HttpException? = null
 ) : RuntimeException(message, cause)
 
+class ResponseParsingException(
+    override val message: String,
+    cause: Throwable? = null
+) : RuntimeException(message, cause)
+
+class ResponseMappingException(
+    override val message: String,
+    val fieldName: String? = null,
+    cause: Throwable? = null
+) : RuntimeException(message, cause)
+
+enum class ErrorCategory {
+    API,
+    NETWORK,
+    PARSING,
+    MAPPING,
+    UNKNOWN
+}
+
 data class ParsedApiError(
     val statusCode: Int? = null,
     val userMessage: String,
@@ -30,7 +52,8 @@ data class ParsedApiError(
     val timezone: String? = null,
     val membershipTier: String? = null,
     val remainingToday: Int? = null,
-    val dailyLimit: Int? = null
+    val dailyLimit: Int? = null,
+    val category: ErrorCategory = ErrorCategory.UNKNOWN
 )
 
 object NetworkErrorParser {
@@ -85,6 +108,25 @@ object NetworkErrorParser {
         return Exception(toUserMessage(throwable), throwable)
     }
 
+    fun classifyError(throwable: Throwable): ErrorCategory = parseApiError(throwable).category
+
+    inline fun <reified T : Throwable> findCause(throwable: Throwable?): T? {
+        var current = throwable
+        val visited = HashSet<Throwable>()
+        while (current != null && visited.add(current)) {
+            if (current is T) return current
+            current = current.cause
+        }
+        return null
+    }
+
+    fun isMalformedJsonOrEof(throwable: Throwable?): Boolean {
+        return findCause<ResponseParsingException>(throwable) != null ||
+            findCause<JsonParseException>(throwable) != null ||
+            findCause<MalformedJsonException>(throwable) != null ||
+            findCause<EOFException>(throwable) != null
+    }
+
     fun parseApiError(throwable: Throwable): ParsedApiError {
         if (throwable is ApiHttpException) {
             return ParsedApiError(
@@ -95,13 +137,49 @@ object NetworkErrorParser {
                 timezone = throwable.timezone,
                 membershipTier = throwable.membershipTier,
                 remainingToday = throwable.remainingToday,
-                dailyLimit = throwable.dailyLimit
+                dailyLimit = throwable.dailyLimit,
+                category = ErrorCategory.API
             )
         }
 
         val httpEx = findHttpException(throwable)
         if (httpEx != null) {
             return parseHttpException(httpEx)
+        }
+
+        findCause<ResponseMappingException>(throwable)?.let { mappingEx ->
+            val msg = mappingEx.message.takeIf { it.isNotBlank() }
+                ?: "Received an incomplete or unexpected response from the server. Please retry sending."
+            return ParsedApiError(
+                userMessage = msg,
+                category = ErrorCategory.MAPPING
+            )
+        }
+
+        findCause<ResponseParsingException>(throwable)?.let { parsingEx ->
+            val msg = parsingEx.message.takeIf { it.isNotBlank() }
+                ?: "Unable to read the server response. Please retry sending."
+            return ParsedApiError(
+                userMessage = msg,
+                category = ErrorCategory.PARSING
+            )
+        }
+
+        if (findCause<JsonParseException>(throwable) != null ||
+            findCause<MalformedJsonException>(throwable) != null ||
+            findCause<EOFException>(throwable) != null
+        ) {
+            return ParsedApiError(
+                userMessage = "Unable to read the server response due to invalid or truncated data. Please retry sending.",
+                category = ErrorCategory.PARSING
+            )
+        }
+
+        if (findCause<NullPointerException>(throwable) != null) {
+            return ParsedApiError(
+                userMessage = "Received an incomplete response from the server. Please retry sending.",
+                category = ErrorCategory.MAPPING
+            )
         }
 
         val message = when (throwable) {
@@ -122,7 +200,8 @@ object NetworkErrorParser {
                     ?: "An unexpected error occurred. Please try again."
             }
         }
-        return ParsedApiError(userMessage = message)
+        val category = if (throwable is IOException) ErrorCategory.NETWORK else ErrorCategory.UNKNOWN
+        return ParsedApiError(userMessage = message, category = category)
     }
 
     private fun parseHttpException(exception: HttpException): ParsedApiError {
@@ -180,7 +259,8 @@ object NetworkErrorParser {
             timezone = timezone,
             membershipTier = membershipTier,
             remainingToday = remainingToday,
-            dailyLimit = dailyLimit
+            dailyLimit = dailyLimit,
+            category = ErrorCategory.API
         )
         parsedHttpCache[exception] = parsed
         return parsed

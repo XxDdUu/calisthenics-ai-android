@@ -40,7 +40,7 @@ data class AdminProActionRequestDto(
 )
 
 data class AdminPageDto<T>(
-    @SerializedName("content") val content: List<T> = emptyList(),
+    @SerializedName("content") val content: List<T>? = emptyList(),
     @SerializedName("page") val page: Int,
     @SerializedName("size") val size: Int,
     @SerializedName("totalElements") val totalElements: Long,
@@ -99,10 +99,10 @@ data class AdminWorkoutSessionDetailDto(
 
 data class AdminExerciseDto(
     @SerializedName("id") val id: Long,
-    @SerializedName("name") val name: String,
-    @SerializedName("code") val code: String,
-    @SerializedName("category") val category: String,
-    @SerializedName("difficulty") val difficulty: String,
+    @SerializedName("name") val name: String?,
+    @SerializedName("code") val code: String?,
+    @SerializedName("category") val category: String?,
+    @SerializedName("difficulty") val difficulty: String?,
     @SerializedName("description") val description: String?,
     @SerializedName("targetMuscles") val targetMuscles: String?,
     @SerializedName("instructions") val instructions: String?,
@@ -116,7 +116,7 @@ data class AdminExerciseDto(
     @SerializedName("planReferencesCount") val planReferencesCount: Long = 0L,
     @SerializedName("sessionReferencesCount") val sessionReferencesCount: Long = 0L,
     @SerializedName("canDelete") val canDelete: Boolean = true,
-    @SerializedName("mediaItems") val mediaItems: List<ExerciseMediaResponseDto> = emptyList(),
+    @SerializedName("mediaItems") val mediaItems: List<ExerciseMediaResponseDto>? = emptyList(),
     @SerializedName("trainingType") val trainingType: String? = "CALISTHENICS",
     @SerializedName("secondaryMuscles") val secondaryMuscles: String? = null,
     @SerializedName("exerciseType") val exerciseType: String? = null,
@@ -199,7 +199,7 @@ data class AdminExerciseDeleteResponseDto(
 
 data class AdminAiConversationSummaryDto(
     @SerializedName("id") val id: Long,
-    @SerializedName("title") val title: String,
+    @SerializedName("title") val title: String?,
     @SerializedName("lastMessagePreview") val lastMessagePreview: String? = null,
     @SerializedName("lastMessageRole") val lastMessageRole: String? = null,
     @SerializedName("lastInteractionAt") val lastInteractionAt: String? = null,
@@ -208,10 +208,10 @@ data class AdminAiConversationSummaryDto(
 )
 
 data class AdminAiMessageDto(
-    @SerializedName("id") val id: Long,
-    @SerializedName("conversationId") val conversationId: Long,
-    @SerializedName("role") val role: String,
-    @SerializedName("content") val content: String,
+    @SerializedName("id") val id: Long? = null,
+    @SerializedName("conversationId") val conversationId: Long? = null,
+    @SerializedName("role") val role: String? = null,
+    @SerializedName("content") val content: String? = null,
     @SerializedName("intent") val intent: String? = null,
     @SerializedName("metadata") val metadata: String? = null,
     @SerializedName("createdAt") val createdAt: String? = null
@@ -233,39 +233,58 @@ data class AdminAiChatRequestDto(
 )
 
 data class AdminAiChatResponseDto(
-    @SerializedName("conversationId") val conversationId: Long,
+    @SerializedName("conversationId") val conversationId: Long? = null,
     @SerializedName("conversationTitle") val conversationTitle: String? = null,
     @SerializedName("userMessage") val userMessage: AdminAiMessageDto? = null,
-    @SerializedName("assistantMessage") val assistantMessage: AdminAiMessageDto,
+    @SerializedName("assistantMessage") val assistantMessage: AdminAiMessageDto? = null,
     @SerializedName("intent") val intent: String? = null,
-    @SerializedName("recommendations") val recommendations: List<AdminAiRecommendationDto> = emptyList(),
+    @SerializedName("recommendations") val recommendations: List<AdminAiRecommendationDto>? = emptyList(),
     @SerializedName("platformOverview") val platformOverview: AdminPlatformOverviewDto? = null,
     @SerializedName("trainingAnalytics") val trainingAnalytics: AdminTrainingAnalyticsDto? = null,
-    @SerializedName("executedTools") val executedTools: List<AdminToolExecutionRecordDto> = emptyList(),
+    @SerializedName("executedTools") val executedTools: List<AdminToolExecutionRecordDto>? = emptyList(),
     @SerializedName("timeRangeUsed") val timeRangeUsed: AdminTimeRangeMetadataDto? = null,
     @SerializedName("userStatistics") val userStatistics: AdminGlobalUserStatisticsDto? = null,
-    @SerializedName("matchedUsers") val matchedUsers: List<AdminGlobalUserSummaryDto> = emptyList(),
+    @SerializedName("matchedUsers") val matchedUsers: List<AdminGlobalUserSummaryDto>? = emptyList(),
     @SerializedName("inspectedUserDetail") val inspectedUserDetail: AdminUserDetailDossierDto? = null,
     @SerializedName("segmentAnalysis") val segmentAnalysis: AdminUserSegmentsDto? = null,
     @SerializedName("platformEngagement") val platformEngagement: AdminPlatformEngagementDto? = null,
     @SerializedName("coachClientStatistics") val coachClientStatistics: AdminCoachClientStatisticsDto? = null,
     @SerializedName("gettingStartedProgram") val gettingStartedProgram: GettingStartedProgramResponseDto? = null,
     @SerializedName("gettingStartedPreview") val gettingStartedPreview: GettingStartedProgramPreviewDto? = null,
-    @SerializedName("activeCampaigns") val activeCampaigns: List<GettingStartedCampaignSummaryDto> = emptyList(),
+    @SerializedName("activeCampaigns") val activeCampaigns: List<GettingStartedCampaignSummaryDto>? = emptyList(),
     @SerializedName("campaignAnalytics") val campaignAnalytics: GettingStartedCampaignAnalyticsDto? = null,
     @SerializedName("pendingConfirmation") val pendingConfirmation: AdminPendingConfirmationDto? = null,
     @SerializedName("updatedProUser") val updatedProUser: AdminUserDto? = null,
-    @SerializedName("proCandidates") val proCandidates: List<AdminUserDto> = emptyList(),
-    @SerializedName("createdExercises") val createdExercises: List<AdminExerciseDto> = emptyList(),
+    @SerializedName("proCandidates") val proCandidates: List<AdminUserDto>? = emptyList(),
+    @SerializedName("createdExercises") val createdExercises: List<AdminExerciseDto>? = emptyList(),
+    @SerializedName("exerciseDraftResult") val exerciseDraftResult: ExerciseDraftBatchResultDto? = null,
     @SerializedName("bulkGenerationJob") val bulkGenerationJob: BulkExerciseGenerationJobDto? = null,
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList(),
-    @SerializedName("suggestedFollowUps") val suggestedFollowUps: List<String> = emptyList()
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList(),
+    @SerializedName("suggestedFollowUps") val suggestedFollowUps: List<String>? = emptyList()
+)
+
+data class ExerciseDraftBatchResultDto(
+    @SerializedName("success") val success: Boolean = false,
+    @SerializedName("validationFailed") val validationFailed: Boolean = false,
+    @SerializedName("errorMessage") val errorMessage: String? = null,
+    @SerializedName("failureReasonCode") val failureReasonCode: String? = null,
+    @SerializedName("category") val category: String? = null,
+    @SerializedName("requestedCount") val requestedCount: Int = 0,
+    @SerializedName("createdCount") val createdCount: Int = 0,
+    @SerializedName("validCount") val validCount: Int = 0,
+    @SerializedName("duplicateCount") val duplicateCount: Int = 0,
+    @SerializedName("rejectedCount") val rejectedCount: Int = 0,
+    @SerializedName("retryCount") val retryCount: Int = 0,
+    @SerializedName("validationErrors") val validationErrors: List<String>? = emptyList(),
+    @SerializedName("createdExercises") val createdExercises: List<AdminExerciseDto>? = emptyList(),
+    @SerializedName("existingDrafts") val existingDrafts: List<AdminExerciseDto>? = emptyList(),
+    @SerializedName("message") val message: String? = null
 )
 
 data class GettingStartedProgramPreviewDto(
     @SerializedName("program") val program: GettingStartedProgramResponseDto? = null,
     @SerializedName("valid") val valid: Boolean = true,
-    @SerializedName("validationErrors") val validationErrors: List<String> = emptyList(),
+    @SerializedName("validationErrors") val validationErrors: List<String>? = emptyList(),
     @SerializedName("targetAudience") val targetAudience: String? = null,
     @SerializedName("audienceLabel") val audienceLabel: String? = null,
     @SerializedName("eligibleAthleteCount") val eligibleAthleteCount: Long = 0L,
@@ -285,7 +304,7 @@ data class GettingStartedCampaignSummaryDto(
     @SerializedName("enrollments") val enrollments: Long = 0L,
     @SerializedName("publishedAt") val publishedAt: String? = null,
     @SerializedName("updatedAt") val updatedAt: String? = null,
-    @SerializedName("days") val days: List<GettingStartedDayResponseDto> = emptyList()
+    @SerializedName("days") val days: List<GettingStartedDayResponseDto>? = emptyList()
 )
 
 data class GettingStartedCampaignAnalyticsDto(
@@ -345,7 +364,7 @@ data class AdminConfirmationDecisionResponseDto(
     @SerializedName("reply") val reply: String? = null,
     @SerializedName("execution") val execution: AdminToolExecutionRecordDto? = null,
     @SerializedName("gettingStartedProgram") val gettingStartedProgram: GettingStartedProgramResponseDto? = null,
-    @SerializedName("activeCampaigns") val activeCampaigns: List<GettingStartedCampaignSummaryDto> = emptyList(),
+    @SerializedName("activeCampaigns") val activeCampaigns: List<GettingStartedCampaignSummaryDto>? = emptyList(),
     @SerializedName("updatedUser") val updatedUser: AdminUserDto? = null
 )
 
@@ -357,8 +376,8 @@ data class AdminTimeRangeMetadataDto(
 )
 
 data class AdminToolExecutionRecordDto(
-    @SerializedName("toolName") val toolName: String = "",
-    @SerializedName("status") val status: String = "",
+    @SerializedName("toolName") val toolName: String? = "",
+    @SerializedName("status") val status: String? = "",
     @SerializedName("parametersSummary") val parametersSummary: String? = null,
     @SerializedName("summary") val summary: String? = null,
     @SerializedName("recordCount") val recordCount: Long? = null,
@@ -367,13 +386,13 @@ data class AdminToolExecutionRecordDto(
 )
 
 data class AdminBucketCountDto(
-    @SerializedName("label") val label: String = "",
+    @SerializedName("label") val label: String? = "",
     @SerializedName("count") val count: Long = 0L,
     @SerializedName("percentage") val percentage: Double = 0.0
 )
 
 data class AdminPagedResultDto<T>(
-    @SerializedName("items") val items: List<T> = emptyList(),
+    @SerializedName("items") val items: List<T>? = emptyList(),
     @SerializedName("page") val page: Int = 0,
     @SerializedName("size") val size: Int = 20,
     @SerializedName("totalElements") val totalElements: Long = 0L,
@@ -381,7 +400,7 @@ data class AdminPagedResultDto<T>(
     @SerializedName("hasNext") val hasNext: Boolean = false,
     @SerializedName("hasPrevious") val hasPrevious: Boolean = false,
     @SerializedName("timeRange") val timeRange: AdminTimeRangeMetadataDto? = null,
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminUserSegmentFilterRequestDto(
@@ -414,8 +433,8 @@ data class AdminGlobalUserSummaryDto(
     @SerializedName("displayName") val displayName: String? = null,
     @SerializedName("maskedEmail") val maskedEmail: String? = null,
     @SerializedName("email") val email: String? = null,
-    @SerializedName("role") val role: String = "ROLE_USER",
-    @SerializedName("accountCategory") val accountCategory: String = "CLIENT",
+    @SerializedName("role") val role: String? = "ROLE_USER",
+    @SerializedName("accountCategory") val accountCategory: String? = "CLIENT",
     @SerializedName("experienceLevel") val experienceLevel: String? = null,
     @SerializedName("trainingExperience") val trainingExperience: String? = null,
     @SerializedName("primaryGoals") val primaryGoals: String? = null,
@@ -423,7 +442,7 @@ data class AdminGlobalUserSummaryDto(
     @SerializedName("preferredFrequency") val preferredFrequency: String? = null,
     @SerializedName("registeredAt") val registeredAt: String? = null,
     @SerializedName("lastActivityAt") val lastActivityAt: String? = null,
-    @SerializedName("activityStatus") val activityStatus: String = "INACTIVE",
+    @SerializedName("activityStatus") val activityStatus: String? = "INACTIVE",
     @SerializedName("daysSinceLastWorkout") val daysSinceLastWorkout: Long? = null,
     @SerializedName("totalWorkouts") val totalWorkouts: Long = 0L,
     @SerializedName("completedWorkouts") val completedWorkouts: Long = 0L,
@@ -465,10 +484,10 @@ data class AdminGlobalUserStatisticsDto(
     @SerializedName("totalPersonalRecordsAllTime") val totalPersonalRecordsAllTime: Long = 0L,
     @SerializedName("newPersonalRecordsInRange") val newPersonalRecordsInRange: Long = 0L,
     @SerializedName("usersWithStalePrs30PlusDays") val usersWithStalePrs30PlusDays: Long = 0L,
-    @SerializedName("experienceLevelDistribution") val experienceLevelDistribution: List<AdminBucketCountDto> = emptyList(),
-    @SerializedName("activityStatusDistribution") val activityStatusDistribution: List<AdminBucketCountDto> = emptyList(),
-    @SerializedName("topFitnessGoals") val topFitnessGoals: List<AdminBucketCountDto> = emptyList(),
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("experienceLevelDistribution") val experienceLevelDistribution: List<AdminBucketCountDto>? = emptyList(),
+    @SerializedName("activityStatusDistribution") val activityStatusDistribution: List<AdminBucketCountDto>? = emptyList(),
+    @SerializedName("topFitnessGoals") val topFitnessGoals: List<AdminBucketCountDto>? = emptyList(),
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminUserDetailDossierDto(
@@ -478,8 +497,8 @@ data class AdminUserDetailDossierDto(
     @SerializedName("displayName") val displayName: String? = null,
     @SerializedName("maskedEmail") val maskedEmail: String? = null,
     @SerializedName("email") val email: String? = null,
-    @SerializedName("role") val role: String = "ROLE_USER",
-    @SerializedName("accountCategory") val accountCategory: String = "CLIENT",
+    @SerializedName("role") val role: String? = "ROLE_USER",
+    @SerializedName("accountCategory") val accountCategory: String? = "CLIENT",
     @SerializedName("gender") val gender: String? = null,
     @SerializedName("bio") val bio: String? = null,
     @SerializedName("experienceLevel") val experienceLevel: String? = null,
@@ -492,15 +511,15 @@ data class AdminUserDetailDossierDto(
     @SerializedName("latestWeightKg") val latestWeightKg: Double? = null,
     @SerializedName("latestBodyFatPercentage") val latestBodyFatPercentage: Double? = null,
     @SerializedName("latestMeasurementAt") val latestMeasurementAt: String? = null,
-    @SerializedName("inferredAvailableEquipment") val inferredAvailableEquipment: List<String> = emptyList(),
+    @SerializedName("inferredAvailableEquipment") val inferredAvailableEquipment: List<String>? = emptyList(),
     @SerializedName("registeredAt") val registeredAt: String? = null,
     @SerializedName("coachProfile") val coachProfile: AdminCoachProfileSummaryDto? = null,
     @SerializedName("workoutSummary") val workoutSummary: AdminUserWorkoutHistoryDto? = null,
     @SerializedName("personalRecordsSummary") val personalRecordsSummary: AdminUserPersonalRecordsDto? = null,
     @SerializedName("progressSummary") val progressSummary: AdminUserProgressDto? = null,
     @SerializedName("activitySummary") val activitySummary: AdminUserActivityDto? = null,
-    @SerializedName("coachRelationships") val coachRelationships: List<AdminCoachRelationshipItemDto> = emptyList(),
-    @SerializedName("missingDataFields") val missingDataFields: List<String> = emptyList()
+    @SerializedName("coachRelationships") val coachRelationships: List<AdminCoachRelationshipItemDto>? = emptyList(),
+    @SerializedName("missingDataFields") val missingDataFields: List<String>? = emptyList()
 )
 
 data class AdminCoachProfileSummaryDto(
@@ -517,10 +536,10 @@ data class AdminCoachProfileSummaryDto(
 
 data class AdminCoachRelationshipItemDto(
     @SerializedName("relationshipId") val relationshipId: Long,
-    @SerializedName("counterpartRole") val counterpartRole: String = "",
+    @SerializedName("counterpartRole") val counterpartRole: String? = "",
     @SerializedName("counterpartUserId") val counterpartUserId: Long? = null,
     @SerializedName("counterpartName") val counterpartName: String? = null,
-    @SerializedName("status") val status: String = "",
+    @SerializedName("status") val status: String? = "",
     @SerializedName("requestedByRole") val requestedByRole: String? = null,
     @SerializedName("createdAt") val createdAt: String? = null,
     @SerializedName("updatedAt") val updatedAt: String? = null
@@ -542,11 +561,11 @@ data class AdminUserWorkoutHistoryDto(
     @SerializedName("consistencyTrend") val consistencyTrend: String? = null,
     @SerializedName("completedExercisesCount") val completedExercisesCount: Long = 0L,
     @SerializedName("pendingOrIncompleteExercisesCount") val pendingOrIncompleteExercisesCount: Long = 0L,
-    @SerializedName("assignedPlans") val assignedPlans: List<AdminAssignedPlanItemDto> = emptyList(),
-    @SerializedName("personalPlans") val personalPlans: List<AdminPersonalPlanItemDto> = emptyList(),
-    @SerializedName("recentSessions") val recentSessions: List<AdminWorkoutSessionItemDto> = emptyList(),
-    @SerializedName("abandonedOrIncompleteWorkouts") val abandonedOrIncompleteWorkouts: List<AdminWorkoutSessionItemDto> = emptyList(),
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("assignedPlans") val assignedPlans: List<AdminAssignedPlanItemDto>? = emptyList(),
+    @SerializedName("personalPlans") val personalPlans: List<AdminPersonalPlanItemDto>? = emptyList(),
+    @SerializedName("recentSessions") val recentSessions: List<AdminWorkoutSessionItemDto>? = emptyList(),
+    @SerializedName("abandonedOrIncompleteWorkouts") val abandonedOrIncompleteWorkouts: List<AdminWorkoutSessionItemDto>? = emptyList(),
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminAssignedPlanItemDto(
@@ -596,9 +615,9 @@ data class AdminUserPersonalRecordsDto(
     @SerializedName("daysSinceLastPr") val daysSinceLastPr: Long? = null,
     @SerializedName("sharedPrCount") val sharedPrCount: Long = 0L,
     @SerializedName("coachFeedbackCount") val coachFeedbackCount: Long = 0L,
-    @SerializedName("records") val records: List<AdminPersonalRecordItemDto> = emptyList(),
-    @SerializedName("sharingAndFeedbackHistory") val sharingAndFeedbackHistory: List<AdminSharedPrItemDto> = emptyList(),
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("records") val records: List<AdminPersonalRecordItemDto>? = emptyList(),
+    @SerializedName("sharingAndFeedbackHistory") val sharingAndFeedbackHistory: List<AdminSharedPrItemDto>? = emptyList(),
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminPersonalRecordItemDto(
@@ -635,11 +654,11 @@ data class AdminUserProgressDto(
     @SerializedName("previousPeriodWorkouts") val previousPeriodWorkouts: Long = 0L,
     @SerializedName("workoutVolumeDeltaPercent") val workoutVolumeDeltaPercent: Double? = null,
     @SerializedName("consistencyTrend") val consistencyTrend: String? = null,
-    @SerializedName("weeklySessionCounts") val weeklySessionCounts: List<AdminPeriodPointDto> = emptyList(),
-    @SerializedName("exercisePerformance") val exercisePerformance: List<AdminExercisePerformanceItemDto> = emptyList(),
-    @SerializedName("strengthProgression") val strengthProgression: List<AdminStrengthProgressionItemDto> = emptyList(),
-    @SerializedName("bodyMetricTrends") val bodyMetricTrends: List<AdminBodyMeasurementPointDto> = emptyList(),
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("weeklySessionCounts") val weeklySessionCounts: List<AdminPeriodPointDto>? = emptyList(),
+    @SerializedName("exercisePerformance") val exercisePerformance: List<AdminExercisePerformanceItemDto>? = emptyList(),
+    @SerializedName("strengthProgression") val strengthProgression: List<AdminStrengthProgressionItemDto>? = emptyList(),
+    @SerializedName("bodyMetricTrends") val bodyMetricTrends: List<AdminBodyMeasurementPointDto>? = emptyList(),
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminPeriodPointDto(
@@ -696,9 +715,9 @@ data class AdminUserActivityDto(
     @SerializedName("liveAnalysisSessionsInRange") val liveAnalysisSessionsInRange: Long = 0L,
     @SerializedName("videoAnalysesInRange") val videoAnalysesInRange: Long = 0L,
     @SerializedName("prRecordsLoggedInRange") val prRecordsLoggedInRange: Long = 0L,
-    @SerializedName("topAiIntents") val topAiIntents: List<AdminBucketCountDto> = emptyList(),
+    @SerializedName("topAiIntents") val topAiIntents: List<AdminBucketCountDto>? = emptyList(),
     @SerializedName("privacyNotice") val privacyNotice: String? = null,
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminCoachClientStatisticsDto(
@@ -720,9 +739,9 @@ data class AdminCoachClientStatisticsDto(
     @SerializedName("totalSharedPrs") val totalSharedPrs: Long = 0L,
     @SerializedName("sharedPrsWithFeedback") val sharedPrsWithFeedback: Long = 0L,
     @SerializedName("feedbackResponseRate") val feedbackResponseRate: Double = 0.0,
-    @SerializedName("topCoaches") val topCoaches: List<AdminCoachPerformanceItemDto> = emptyList(),
-    @SerializedName("unassignedCoachCandidates") val unassignedCoachCandidates: List<AdminGlobalUserSummaryDto> = emptyList(),
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("topCoaches") val topCoaches: List<AdminCoachPerformanceItemDto>? = emptyList(),
+    @SerializedName("unassignedCoachCandidates") val unassignedCoachCandidates: List<AdminGlobalUserSummaryDto>? = emptyList(),
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminCoachPerformanceItemDto(
@@ -742,17 +761,17 @@ data class AdminPlatformEngagementDto(
     @SerializedName("wauCount") val wauCount: Long = 0L,
     @SerializedName("mauCount") val mauCount: Long = 0L,
     @SerializedName("stickinessDauToMauPercent") val stickinessDauToMauPercent: Double = 0.0,
-    @SerializedName("experienceComparisons") val experienceComparisons: List<AdminExperienceComparisonItemDto> = emptyList(),
-    @SerializedName("topPerformedExercises") val topPerformedExercises: List<AdminExerciseUsageItemDto> = emptyList(),
-    @SerializedName("topSkillImprovers") val topSkillImprovers: List<AdminSkillImproverItemDto> = emptyList(),
-    @SerializedName("decliningConsistencyUsers") val decliningConsistencyUsers: List<AdminGlobalUserSummaryDto> = emptyList(),
-    @SerializedName("stalePrUsers") val stalePrUsers: List<AdminGlobalUserSummaryDto> = emptyList(),
+    @SerializedName("experienceComparisons") val experienceComparisons: List<AdminExperienceComparisonItemDto>? = emptyList(),
+    @SerializedName("topPerformedExercises") val topPerformedExercises: List<AdminExerciseUsageItemDto>? = emptyList(),
+    @SerializedName("topSkillImprovers") val topSkillImprovers: List<AdminSkillImproverItemDto>? = emptyList(),
+    @SerializedName("decliningConsistencyUsers") val decliningConsistencyUsers: List<AdminGlobalUserSummaryDto>? = emptyList(),
+    @SerializedName("stalePrUsers") val stalePrUsers: List<AdminGlobalUserSummaryDto>? = emptyList(),
     @SerializedName("chatAndAiUsageSummary") val chatAndAiUsageSummary: AdminChatAiUsageSummaryDto? = null,
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminExperienceComparisonItemDto(
-    @SerializedName("experienceLevel") val experienceLevel: String = "",
+    @SerializedName("experienceLevel") val experienceLevel: String? = "",
     @SerializedName("userCount") val userCount: Long = 0L,
     @SerializedName("activeUserCount") val activeUserCount: Long = 0L,
     @SerializedName("activeRatePercent") val activeRatePercent: Double = 0.0,
@@ -798,7 +817,7 @@ data class AdminChatAiUsageSummaryDto(
     @SerializedName("prRecordsInRange") val prRecordsInRange: Long = 0L,
     @SerializedName("liveAnalysisSessionsInRange") val liveAnalysisSessionsInRange: Long = 0L,
     @SerializedName("videoAnalysesInRange") val videoAnalysesInRange: Long = 0L,
-    @SerializedName("topAiIntents") val topAiIntents: List<AdminBucketCountDto> = emptyList()
+    @SerializedName("topAiIntents") val topAiIntents: List<AdminBucketCountDto>? = emptyList()
 )
 
 data class AdminUserSegmentsDto(
@@ -809,12 +828,12 @@ data class AdminUserSegmentsDto(
     @SerializedName("page") val page: Int = 0,
     @SerializedName("size") val size: Int = 20,
     @SerializedName("totalPages") val totalPages: Int = 0,
-    @SerializedName("users") val users: List<AdminGlobalUserSummaryDto> = emptyList(),
-    @SerializedName("experienceBreakdown") val experienceBreakdown: List<AdminBucketCountDto> = emptyList(),
-    @SerializedName("activityBreakdown") val activityBreakdown: List<AdminBucketCountDto> = emptyList(),
-    @SerializedName("goalBreakdown") val goalBreakdown: List<AdminBucketCountDto> = emptyList(),
-    @SerializedName("coachStatusBreakdown") val coachStatusBreakdown: List<AdminBucketCountDto> = emptyList(),
-    @SerializedName("missingDataNotes") val missingDataNotes: List<String> = emptyList()
+    @SerializedName("users") val users: List<AdminGlobalUserSummaryDto>? = emptyList(),
+    @SerializedName("experienceBreakdown") val experienceBreakdown: List<AdminBucketCountDto>? = emptyList(),
+    @SerializedName("activityBreakdown") val activityBreakdown: List<AdminBucketCountDto>? = emptyList(),
+    @SerializedName("goalBreakdown") val goalBreakdown: List<AdminBucketCountDto>? = emptyList(),
+    @SerializedName("coachStatusBreakdown") val coachStatusBreakdown: List<AdminBucketCountDto>? = emptyList(),
+    @SerializedName("missingDataNotes") val missingDataNotes: List<String>? = emptyList()
 )
 
 data class AdminPlatformOverviewDto(
@@ -862,22 +881,22 @@ data class AdminTrainingAnalyticsDto(
     @SerializedName("range") val range: String? = null,
     @SerializedName("startDate") val startDate: String? = null,
     @SerializedName("endDate") val endDate: String? = null,
-    @SerializedName("mostPerformedExercises") val mostPerformedExercises: List<AdminExerciseUsageStatDto> = emptyList(),
-    @SerializedName("highestCompletionRateExercises") val highestCompletionRateExercises: List<AdminExerciseUsageStatDto> = emptyList(),
-    @SerializedName("skillFocusBreakdown") val skillFocusBreakdown: List<AdminSkillFocusStatDto> = emptyList(),
-    @SerializedName("commonTrainingGoals") val commonTrainingGoals: List<AdminGoalStatDto> = emptyList(),
+    @SerializedName("mostPerformedExercises") val mostPerformedExercises: List<AdminExerciseUsageStatDto>? = emptyList(),
+    @SerializedName("highestCompletionRateExercises") val highestCompletionRateExercises: List<AdminExerciseUsageStatDto>? = emptyList(),
+    @SerializedName("skillFocusBreakdown") val skillFocusBreakdown: List<AdminSkillFocusStatDto>? = emptyList(),
+    @SerializedName("commonTrainingGoals") val commonTrainingGoals: List<AdminGoalStatDto>? = emptyList(),
     @SerializedName("inactiveUsersSummary") val inactiveUsersSummary: AdminInactiveUsersSummaryDto? = null,
     @SerializedName("planAdherenceSummary") val planAdherenceSummary: AdminPlanAdherenceSummaryDto? = null,
-    @SerializedName("topEngagedPrograms") val topEngagedPrograms: List<AdminProgramEngagementStatDto> = emptyList(),
-    @SerializedName("exerciseLibraryByCategory") val exerciseLibraryByCategory: Map<String, Long> = emptyMap(),
-    @SerializedName("exerciseLibraryByDifficulty") val exerciseLibraryByDifficulty: Map<String, Long> = emptyMap()
+    @SerializedName("topEngagedPrograms") val topEngagedPrograms: List<AdminProgramEngagementStatDto>? = emptyList(),
+    @SerializedName("exerciseLibraryByCategory") val exerciseLibraryByCategory: Map<String, Long>? = emptyMap(),
+    @SerializedName("exerciseLibraryByDifficulty") val exerciseLibraryByDifficulty: Map<String, Long>? = emptyMap()
 )
 
 data class AdminExerciseUsageStatDto(
     @SerializedName("exerciseId") val exerciseId: Long = 0L,
-    @SerializedName("exerciseName") val exerciseName: String = "",
-    @SerializedName("category") val category: String = "",
-    @SerializedName("difficulty") val difficulty: String = "",
+    @SerializedName("exerciseName") val exerciseName: String? = "",
+    @SerializedName("category") val category: String? = "",
+    @SerializedName("difficulty") val difficulty: String? = "",
     @SerializedName("sessionPerformances") val sessionPerformances: Long = 0L,
     @SerializedName("completedPerformances") val completedPerformances: Long = 0L,
     @SerializedName("planAssignmentsCount") val planAssignmentsCount: Long = 0L,
@@ -886,17 +905,19 @@ data class AdminExerciseUsageStatDto(
 )
 
 data class AdminSkillFocusStatDto(
-    @SerializedName("skillName") val skillName: String = "",
+    @SerializedName("skillName") val skillName: String? = "",
+    @SerializedName("trainingType") val trainingType: String? = "CALISTHENICS",
+    @SerializedName("category") val category: String? = "",
     @SerializedName("existingExerciseCount") val existingExerciseCount: Long = 0L,
     @SerializedName("planReferencesCount") val planReferencesCount: Long = 0L,
     @SerializedName("sessionPerformancesCount") val sessionPerformancesCount: Long = 0L,
     @SerializedName("prCount") val prCount: Long = 0L,
     @SerializedName("interestedUsersCount") val interestedUsersCount: Long = 0L,
-    @SerializedName("missingProgressions") val missingProgressions: List<String> = emptyList()
+    @SerializedName("missingProgressions") val missingProgressions: List<String>? = emptyList()
 )
 
 data class AdminGoalStatDto(
-    @SerializedName("goal") val goal: String = "",
+    @SerializedName("goal") val goal: String? = "",
     @SerializedName("userCount") val userCount: Long = 0L,
     @SerializedName("percentage") val percentage: Double = 0.0
 )
@@ -919,9 +940,9 @@ data class AdminPlanAdherenceSummaryDto(
 
 data class AdminProgramEngagementStatDto(
     @SerializedName("planId") val planId: Long = 0L,
-    @SerializedName("planName") val planName: String = "",
-    @SerializedName("splitType") val splitType: String = "",
-    @SerializedName("ownerName") val ownerName: String = "",
+    @SerializedName("planName") val planName: String? = "",
+    @SerializedName("splitType") val splitType: String? = "",
+    @SerializedName("ownerName") val ownerName: String? = "",
     @SerializedName("aiGenerated") val aiGenerated: Boolean = false,
     @SerializedName("completedSessionsCount") val completedSessionsCount: Long = 0L,
     @SerializedName("totalSessionsCount") val totalSessionsCount: Long = 0L,
@@ -932,8 +953,8 @@ data class AdminAiRecommendationDto(
     @SerializedName("id") val id: Long,
     @SerializedName("type") val type: String,
     @SerializedName("status") val status: String,
-    @SerializedName("priority") val priority: String = "MEDIUM",
-    @SerializedName("title") val title: String,
+    @SerializedName("priority") val priority: String? = "MEDIUM",
+    @SerializedName("title") val title: String? = "",
     @SerializedName("summary") val summary: String? = null,
     @SerializedName("rationale") val rationale: String? = null,
     @SerializedName("exerciseDetails") val exerciseDetails: ExerciseRecommendationPayloadDto? = null,
@@ -948,10 +969,10 @@ data class AdminAiRecommendationDto(
 )
 
 data class ExerciseRecommendationPayloadDto(
-    @SerializedName("name") val name: String = "",
+    @SerializedName("name") val name: String? = "",
     @SerializedName("code") val code: String? = null,
-    @SerializedName("category") val category: String = "SKILL",
-    @SerializedName("difficulty") val difficulty: String = "INTERMEDIATE",
+    @SerializedName("category") val category: String? = "SKILL",
+    @SerializedName("difficulty") val difficulty: String? = "INTERMEDIATE",
     @SerializedName("targetSkill") val targetSkill: String? = null,
     @SerializedName("progressionLevel") val progressionLevel: String? = null,
     @SerializedName("prerequisites") val prerequisites: String? = null,
@@ -963,7 +984,7 @@ data class ExerciseRecommendationPayloadDto(
 )
 
 data class WorkoutProgramRecommendationPayloadDto(
-    @SerializedName("programName") val programName: String = "",
+    @SerializedName("programName") val programName: String? = "",
     @SerializedName("targetAudience") val targetAudience: String? = null,
     @SerializedName("trainingLevel") val trainingLevel: String? = null,
     @SerializedName("weeklyFrequency") val weeklyFrequency: Int = 3,
@@ -973,19 +994,19 @@ data class WorkoutProgramRecommendationPayloadDto(
     @SerializedName("requiredEquipment") val requiredEquipment: String? = null,
     @SerializedName("safetyConsiderations") val safetyConsiderations: String? = null,
     @SerializedName("rationale") val rationale: String? = null,
-    @SerializedName("days") val days: List<ProgramDayPayloadDto> = emptyList()
+    @SerializedName("days") val days: List<ProgramDayPayloadDto>? = emptyList()
 )
 
 data class ProgramDayPayloadDto(
-    @SerializedName("dayOfWeek") val dayOfWeek: String = "",
-    @SerializedName("title") val title: String = "",
+    @SerializedName("dayOfWeek") val dayOfWeek: String? = "",
+    @SerializedName("title") val title: String? = "",
     @SerializedName("restDay") val restDay: Boolean = false,
-    @SerializedName("exercises") val exercises: List<ProgramExercisePayloadDto> = emptyList()
+    @SerializedName("exercises") val exercises: List<ProgramExercisePayloadDto>? = emptyList()
 )
 
 data class ProgramExercisePayloadDto(
     @SerializedName("exerciseId") val exerciseId: Long? = null,
-    @SerializedName("exerciseName") val exerciseName: String = "",
+    @SerializedName("exerciseName") val exerciseName: String? = "",
     @SerializedName("sets") val sets: Int = 3,
     @SerializedName("reps") val reps: Int? = null,
     @SerializedName("holdSeconds") val holdSeconds: Int? = null,
@@ -994,7 +1015,7 @@ data class ProgramExercisePayloadDto(
 )
 
 data class OperationalRecommendationPayloadDto(
-    @SerializedName("identifiedIssue") val identifiedIssue: String = "",
+    @SerializedName("identifiedIssue") val identifiedIssue: String? = "",
     @SerializedName("supportingData") val supportingData: String? = null,
     @SerializedName("suggestedAction") val suggestedAction: String? = null,
     @SerializedName("expectedBenefit") val expectedBenefit: String? = null,
@@ -1005,7 +1026,9 @@ data class CreateAdminRecommendationRequestDto(
     @SerializedName("type") val type: String,
     @SerializedName("targetSkill") val targetSkill: String? = null,
     @SerializedName("trainingLevel") val trainingLevel: String? = null,
-    @SerializedName("prompt") val prompt: String? = null
+    @SerializedName("prompt") val prompt: String? = null,
+    @SerializedName("trainingType") val trainingType: String? = null,
+    @SerializedName("category") val category: String? = null
 )
 
 data class ReviewAdminRecommendationRequestDto(
@@ -1026,9 +1049,9 @@ data class BulkExerciseGenerationRequestDto(
 
 data class BulkExerciseGenerationJobDto(
     @SerializedName("id") val id: Long,
-    @SerializedName("jobUid") val jobUid: String = "",
+    @SerializedName("jobUid") val jobUid: String? = "",
     @SerializedName("conversationId") val conversationId: Long? = null,
-    @SerializedName("prompt") val prompt: String = "",
+    @SerializedName("prompt") val prompt: String? = "",
     @SerializedName("trainingTypeFilter") val trainingTypeFilter: String? = null,
     @SerializedName("categoriesFilter") val categoriesFilter: String? = null,
     @SerializedName("requestedQuantity") val requestedQuantity: Int = 0,
@@ -1040,12 +1063,12 @@ data class BulkExerciseGenerationJobDto(
     @SerializedName("processedBatches") val processedBatches: Int = 0,
     @SerializedName("totalBatchesEstimated") val totalBatchesEstimated: Int = 1,
     @SerializedName("progressPercent") val progressPercent: Int = 0,
-    @SerializedName("status") val status: String = "PENDING",
+    @SerializedName("status") val status: String? = "PENDING",
     @SerializedName("errorMessage") val errorMessage: String? = null,
     @SerializedName("summaryPosted") val summaryPosted: Boolean = false,
     @SerializedName("canResume") val canResume: Boolean = false,
-    @SerializedName("statusMessage") val statusMessage: String = "",
-    @SerializedName("skippedDuplicateSamples") val skippedDuplicateSamples: List<String> = emptyList(),
+    @SerializedName("statusMessage") val statusMessage: String? = "",
+    @SerializedName("skippedDuplicateSamples") val skippedDuplicateSamples: List<String>? = emptyList(),
     @SerializedName("createdAt") val createdAt: String? = null,
     @SerializedName("startedAt") val startedAt: String? = null,
     @SerializedName("completedAt") val completedAt: String? = null,
@@ -1056,12 +1079,12 @@ data class BulkExerciseGenerationItemDto(
     @SerializedName("id") val id: Long,
     @SerializedName("sequenceNumber") val sequenceNumber: Int? = null,
     @SerializedName("exerciseId") val exerciseId: Long? = null,
-    @SerializedName("exerciseName") val exerciseName: String = "",
+    @SerializedName("exerciseName") val exerciseName: String? = "",
     @SerializedName("exerciseCode") val exerciseCode: String? = null,
     @SerializedName("trainingType") val trainingType: String? = null,
     @SerializedName("category") val category: String? = null,
     @SerializedName("difficulty") val difficulty: String? = null,
-    @SerializedName("outcome") val outcome: String = "",
+    @SerializedName("outcome") val outcome: String? = "",
     @SerializedName("reason") val reason: String? = null,
     @SerializedName("batchNumber") val batchNumber: Int = 0,
     @SerializedName("createdAt") val createdAt: String? = null

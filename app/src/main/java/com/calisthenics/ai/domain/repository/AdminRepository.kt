@@ -222,7 +222,9 @@ interface AdminRepository {
         type: String,
         targetSkill: String? = null,
         trainingLevel: String? = null,
-        prompt: String? = null
+        prompt: String? = null,
+        trainingType: String? = null,
+        category: String? = null
     ): Result<List<AdminAiRecommendation>>
     suspend fun approveAdminAiRecommendation(
         id: Long,

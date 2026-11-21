@@ -2,6 +2,7 @@ package com.calisthenics.ai.ui.exercise
 
 import com.calisthenics.ai.R
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,6 +31,7 @@ import com.calisthenics.ai.ui.components.EmptyState
 import com.calisthenics.ai.ui.components.InteractiveProgressChart
 import com.calisthenics.ai.ui.components.PillBadge
 import com.calisthenics.ai.ui.components.StatCard
+import com.calisthenics.ai.ui.components.anatomy.ExerciseMuscleTargetSection
 import com.calisthenics.ai.ui.theme.*
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -40,6 +42,7 @@ fun ExerciseProgressScreen(
     viewModel: ExerciseProgressViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
+    val appColors = LocalAppColors.current
 
     Scaffold(
         topBar = {
@@ -49,32 +52,34 @@ fun ExerciseProgressScreen(
                         state.progress?.exerciseName ?: stringResource(R.string.loc_exercise_progress),
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.Bold,
-                        color = PrimaryText
+                        color = appColors.primaryText
                     )
                 },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = PrimaryText)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = appColors.primaryText)
                     }
                 },
-                colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = appColors.background)
             )
         },
-        containerColor = Ink
+        containerColor = appColors.background
     ) { padding ->
         when {
             state.isLoading && state.progress == null -> {
                 Box(Modifier.fillMaxSize().padding(padding), contentAlignment = Alignment.Center) {
-                    CircularProgressIndicator(color = Accent)
+                    CircularProgressIndicator(color = appColors.accent)
                 }
             }
             state.error != null && state.progress == null -> {
-                EmptyState(
-                    title = stringResource(R.string.data_unavailable),
-                    body = state.error ?: stringResource(R.string.loc_could_not_load_exercise_progress),
-                    action = stringResource(R.string.common_retry),
-                    onAction = { viewModel.load() }
-                )
+                Box(Modifier.fillMaxSize().padding(padding)) {
+                    EmptyState(
+                        title = stringResource(R.string.data_unavailable),
+                        body = state.error ?: stringResource(R.string.loc_could_not_load_exercise_progress),
+                        action = stringResource(R.string.common_retry),
+                        onAction = { viewModel.load() }
+                    )
+                }
             }
             state.progress != null -> {
                 val progress = state.progress!!
@@ -97,9 +102,51 @@ fun ExerciseProgressScreen(
                                 Text(
                                     stringResource(R.string.loc_last_session_date, it),
                                     fontSize = 12.sp,
-                                    color = SecondaryText
+                                    color = appColors.secondaryText
                                 )
                             }
+                        }
+                    }
+
+                    // Concise Primary & Secondary muscle chips
+                    val legacyTargetText = progress.targetMuscles?.takeIf { it.isNotBlank() }
+                        ?: state.exerciseDetail?.targetMuscles.orEmpty()
+                    if (!state.muscleProfile.isEmpty || legacyTargetText.isNotBlank()) {
+                        item {
+                            CompactMuscleProfileChips(
+                                profile = state.muscleProfile,
+                                legacyTargetText = legacyTargetText,
+                                maxSecondaryShown = 6
+                            )
+                        }
+                    }
+
+                    // Interactive Target Muscle Visualization
+                    item {
+                        ExerciseMuscleTargetSection(
+                            profile = state.muscleProfile,
+                            legacyTargetText = legacyTargetText,
+                            title = "Target Muscles",
+                            initiallyExpanded = true,
+                            compact = false
+                        )
+                    }
+
+                    // Exercise Description & Form Instructions (from ExerciseProgressDto or catalog detail)
+                    val guideDescription = state.exerciseDetail?.description?.takeIf { it.isNotBlank() }
+                        ?: progress.description.orEmpty()
+                    val guideInstructions = state.exerciseDetail?.instructions?.takeIf { it.isNotBlank() }
+                        ?: progress.instructions.orEmpty()
+                    val guideDifficulty = state.exerciseDetail?.difficulty?.name
+                        ?: progress.difficulty?.takeIf { it.isNotBlank() }
+                        ?: ""
+                    if (guideDescription.isNotBlank() || guideInstructions.isNotBlank()) {
+                        item {
+                            ExerciseOverviewDetailsCard(
+                                description = guideDescription,
+                                instructions = guideInstructions,
+                                difficultyLabel = guideDifficulty
+                            )
                         }
                     }
 
@@ -246,7 +293,7 @@ fun ExerciseProgressScreen(
                                         text = metric.label,
                                         fontSize = 11.sp,
                                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
-                                        color = if (isSelected) Ink else PrimaryText
+                                        color = if (isSelected) appColors.onAccent else appColors.primaryText
                                     )
                                 }
                             }
@@ -350,6 +397,89 @@ fun ExerciseProgressScreen(
 
                     item {
                         Spacer(Modifier.height(24.dp))
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ExerciseOverviewDetailsCard(
+    description: String,
+    instructions: String,
+    difficultyLabel: String
+) {
+    val appColors = LocalAppColors.current
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        colors = CardDefaults.cardColors(containerColor = appColors.card),
+        border = BorderStroke(1.dp, appColors.border)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(14.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Icon(
+                        imageVector = Icons.Default.FitnessCenter,
+                        contentDescription = null,
+                        tint = appColors.accent,
+                        modifier = Modifier.size(16.dp)
+                    )
+                    Text(
+                        text = "Exercise Guide",
+                        style = MaterialTheme.typography.titleSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = appColors.primaryText
+                    )
+                }
+                if (difficultyLabel.isNotBlank()) {
+                    PillBadge(text = difficultyLabel, isAccent = false)
+                }
+            }
+
+            if (description.isNotBlank()) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = appColors.primaryText
+                )
+            }
+
+            if (instructions.isNotBlank()) {
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = appColors.surfaceVariant,
+                    border = BorderStroke(1.dp, appColors.subtleBorder),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = "Key Form Instructions",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.SemiBold,
+                            color = appColors.accent
+                        )
+                        Text(
+                            text = instructions,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = appColors.secondaryText
+                        )
                     }
                 }
             }

@@ -200,7 +200,26 @@ data class AdminAiChatResponse(
     val updatedProUser: AdminUser? = null,
     val proCandidates: List<AdminUser> = emptyList(),
     val createdExercises: List<AdminExercise> = emptyList(),
+    val exerciseDraftResult: ExerciseDraftBatchResult? = null,
     val bulkGenerationJob: BulkExerciseGenerationJob? = null
+)
+
+data class ExerciseDraftBatchResult(
+    val success: Boolean,
+    val validationFailed: Boolean,
+    val errorMessage: String?,
+    val failureReasonCode: String?,
+    val category: String?,
+    val requestedCount: Int,
+    val createdCount: Int,
+    val validCount: Int,
+    val duplicateCount: Int,
+    val rejectedCount: Int,
+    val retryCount: Int,
+    val validationErrors: List<String>,
+    val createdExercises: List<AdminExercise>,
+    val existingDrafts: List<AdminExercise>,
+    val message: String?
 )
 
 data class GettingStartedProgramPreview(
@@ -649,7 +668,9 @@ data class AdminSkillFocusStat(
     val sessionPerformancesCount: Long,
     val prCount: Long,
     val interestedUsersCount: Long,
-    val missingProgressions: List<String>
+    val missingProgressions: List<String>,
+    val trainingType: String = "CALISTHENICS",
+    val category: String = ""
 )
 
 data class AdminGoalStat(

@@ -5,6 +5,7 @@ import com.calisthenics.ai.data.remote.dto.BulkExerciseGenerationItemDto
 import com.calisthenics.ai.data.remote.dto.BulkExerciseGenerationJobDto
 import com.calisthenics.ai.data.remote.dto.AdminConfirmationDecisionResponseDto
 import com.calisthenics.ai.data.remote.dto.AdminPendingConfirmationDto
+import com.calisthenics.ai.data.remote.dto.ExerciseDraftBatchResultDto
 import com.calisthenics.ai.data.remote.dto.GettingStartedCampaignAnalyticsDto
 import com.calisthenics.ai.data.remote.dto.GettingStartedCampaignSummaryDto
 import com.calisthenics.ai.data.remote.dto.GettingStartedProgramPreviewDto
@@ -38,6 +39,7 @@ import com.calisthenics.ai.domain.model.AdminAiChatResponse
 import com.calisthenics.ai.domain.model.BulkExerciseGenerationItem
 import com.calisthenics.ai.domain.model.BulkExerciseGenerationJob
 import com.calisthenics.ai.domain.model.AdminConfirmationDecision
+import com.calisthenics.ai.domain.model.ExerciseDraftBatchResult
 import com.calisthenics.ai.domain.model.AdminPendingConfirmation
 import com.calisthenics.ai.domain.model.GettingStartedCampaignAnalytics
 import com.calisthenics.ai.domain.model.GettingStartedCampaignSummary
@@ -153,7 +155,7 @@ fun AdminUserDto.toDomain(): AdminUser {
 }
 
 fun <T, R> AdminPageDto<T>.toDomain(map: (T) -> R) = AdminPage(
-    content = content.map(map),
+    content = content.safeMap(map),
     page = page,
     size = size,
     totalElements = totalElements,
@@ -201,37 +203,50 @@ fun AdminWorkoutSessionDetailDto.toDomain() = AdminWorkoutSessionDetail(
     workoutSession.toDomain()
 )
 
-fun AdminExerciseDto.toDomain() = AdminExercise(
-    id = id,
-    name = name,
-    code = code,
-    category = category,
-    difficulty = difficulty,
-    description = description,
-    targetMuscles = targetMuscles,
-    instructions = instructions,
-    imageUrl = imageUrl,
-    videoUrl = videoUrl,
-    equipment = equipment,
-    active = active,
-    createdAt = createdAt,
-    planReferencesCount = planReferencesCount,
-    sessionReferencesCount = sessionReferencesCount,
-    canDelete = canDelete,
-    mediaItems = mediaItems.mapIndexedNotNull { index, item -> item.toDomainOrNull(index) },
-    status = status?.takeIf { it.isNotBlank() } ?: if (active) "PUBLISHED" else "DRAFT",
-    origin = origin?.takeIf { it.isNotBlank() } ?: "MANUAL",
-    trainingType = trainingType?.takeIf { it.isNotBlank() } ?: "CALISTHENICS",
-    secondaryMuscles = secondaryMuscles,
-    exerciseType = exerciseType,
-    recommendedSets = recommendedSets,
-    recommendedReps = recommendedReps,
-    recommendedRestSeconds = recommendedRestSeconds,
-    commonMistakes = commonMistakes,
-    safetyConsiderations = safetyConsiderations,
-    progressionNotes = progressionNotes,
-    aliases = aliases
-)
+fun AdminExerciseDto.toDomain() = mapWithValidation("exercise") {
+    val validName = requireMappedNotBlank(name, "name", "Exercise record #$id is missing a name.")
+    val validCategory = category?.trim()?.takeIf { it.isNotBlank() }
+        ?: throw com.calisthenics.ai.data.remote.api.ResponseMappingException(
+            message = "Exercise '$validName' is missing a valid category.",
+            fieldName = "category"
+        )
+    val validDifficulty = difficulty?.trim()?.takeIf { it.isNotBlank() }
+        ?: throw com.calisthenics.ai.data.remote.api.ResponseMappingException(
+            message = "Exercise '$validName' is missing a valid difficulty.",
+            fieldName = "difficulty"
+        )
+    AdminExercise(
+        id = id,
+        name = validName,
+        code = code?.takeIf { it.isNotBlank() } ?: validName.uppercase().replace(Regex("[^A-Z0-9]+"), "_").trim('_'),
+        category = validCategory,
+        difficulty = validDifficulty,
+        description = description,
+        targetMuscles = targetMuscles,
+        instructions = instructions,
+        imageUrl = imageUrl,
+        videoUrl = videoUrl,
+        equipment = equipment,
+        active = active,
+        createdAt = createdAt,
+        planReferencesCount = planReferencesCount,
+        sessionReferencesCount = sessionReferencesCount,
+        canDelete = canDelete,
+        mediaItems = mediaItems.safeMapIndexedNotNull { index, item -> item.toDomainOrNull(index) },
+        status = status?.takeIf { it.isNotBlank() } ?: if (active) "PUBLISHED" else "DRAFT",
+        origin = origin?.takeIf { it.isNotBlank() } ?: "MANUAL",
+        trainingType = trainingType?.takeIf { it.isNotBlank() } ?: "CALISTHENICS",
+        secondaryMuscles = secondaryMuscles,
+        exerciseType = exerciseType,
+        recommendedSets = recommendedSets,
+        recommendedReps = recommendedReps,
+        recommendedRestSeconds = recommendedRestSeconds,
+        commonMistakes = commonMistakes,
+        safetyConsiderations = safetyConsiderations,
+        progressionNotes = progressionNotes,
+        aliases = aliases
+    )
+}
 
 fun AdminExerciseStatsDto.toDomain() = AdminExerciseStats(
     totalCount = totalCount,
@@ -248,7 +263,7 @@ fun AdminExerciseDeleteResponseDto.toDomain() = AdminExerciseDeleteResult(
 
 fun AdminAiConversationSummaryDto.toDomain() = AdminAiConversationSummary(
     id = id,
-    title = title,
+    title = title?.takeIf { it.isNotBlank() } ?: "Conversation #$id",
     lastMessagePreview = lastMessagePreview,
     lastMessageRole = lastMessageRole,
     lastInteractionAt = lastInteractionAt,
@@ -256,49 +271,85 @@ fun AdminAiConversationSummaryDto.toDomain() = AdminAiConversationSummary(
     messageCount = messageCount
 )
 
-fun AdminAiMessageDto.toDomain() = AdminAiMessage(
-    id = id,
-    conversationId = conversationId,
-    role = role,
-    content = content,
-    intent = intent,
-    createdAt = createdAt
-)
+fun AdminAiMessageDto.toDomain() = mapWithValidation("Admin AI message") {
+    val validRole = requireMappedNotBlank(role, "role", "Admin AI message is missing a role.")
+    val validContent = requireMappedField(content, "content", "Admin AI message is missing content.")
+    AdminAiMessage(
+        id = id ?: 0L,
+        conversationId = conversationId ?: 0L,
+        role = validRole,
+        content = validContent,
+        intent = intent,
+        createdAt = createdAt
+    )
+}
 
-fun AdminAiChatResponseDto.toDomain() = AdminAiChatResponse(
-    conversationId = conversationId,
-    conversationTitle = conversationTitle,
-    userMessage = userMessage?.toDomain(),
-    assistantMessage = assistantMessage.toDomain(),
-    intent = intent,
-    recommendations = recommendations.map { it.toDomain() },
-    platformOverview = platformOverview?.toDomain(),
-    trainingAnalytics = trainingAnalytics?.toDomain(),
-    suggestedFollowUps = suggestedFollowUps,
-    executedTools = executedTools.map { it.toDomain() },
-    timeRangeUsed = timeRangeUsed?.toDomain(),
-    userStatistics = userStatistics?.toDomain(),
-    matchedUsers = matchedUsers.map { it.toDomain() },
-    inspectedUserDetail = inspectedUserDetail?.toDomain(),
-    segmentAnalysis = segmentAnalysis?.toDomain(),
-    platformEngagement = platformEngagement?.toDomain(),
-    coachClientStatistics = coachClientStatistics?.toDomain(),
-    gettingStartedProgram = gettingStartedProgram?.toDomain(),
-    gettingStartedPreview = gettingStartedPreview?.toDomain(),
-    activeCampaigns = activeCampaigns.map { it.toDomain() },
-    campaignAnalytics = campaignAnalytics?.toDomain(),
-    pendingConfirmation = pendingConfirmation?.toDomain(),
-    missingDataNotes = missingDataNotes,
-    updatedProUser = updatedProUser?.toDomain(),
-    proCandidates = proCandidates.map { it.toDomain() },
-    createdExercises = createdExercises.map { it.toDomain() },
-    bulkGenerationJob = bulkGenerationJob?.toDomain()
+fun AdminAiChatResponseDto.toDomain() = mapWithValidation("Admin AI chat") {
+    val validConversationId = requireMappedField(
+        conversationId,
+        "conversationId",
+        "Admin AI response is missing conversation ID."
+    )
+    val validAssistant = requireMappedField(
+        assistantMessage,
+        "assistantMessage",
+        "Admin AI response is missing the assistant reply."
+    ).toDomain()
+
+    AdminAiChatResponse(
+        conversationId = validConversationId,
+        conversationTitle = conversationTitle,
+        userMessage = userMessage?.toDomain(),
+        assistantMessage = validAssistant,
+        intent = intent,
+        recommendations = recommendations.safeMap { it.toDomain() },
+        platformOverview = platformOverview?.toDomain(),
+        trainingAnalytics = trainingAnalytics?.toDomain(),
+        suggestedFollowUps = suggestedFollowUps.safeStrings(),
+        executedTools = executedTools.safeMap { it.toDomain() },
+        timeRangeUsed = timeRangeUsed?.toDomain(),
+        userStatistics = userStatistics?.toDomain(),
+        matchedUsers = matchedUsers.safeMap { it.toDomain() },
+        inspectedUserDetail = inspectedUserDetail?.toDomain(),
+        segmentAnalysis = segmentAnalysis?.toDomain(),
+        platformEngagement = platformEngagement?.toDomain(),
+        coachClientStatistics = coachClientStatistics?.toDomain(),
+        gettingStartedProgram = gettingStartedProgram?.toDomain(),
+        gettingStartedPreview = gettingStartedPreview?.toDomain(),
+        activeCampaigns = activeCampaigns.safeMap { it.toDomain() },
+        campaignAnalytics = campaignAnalytics?.toDomain(),
+        pendingConfirmation = pendingConfirmation?.toDomain(),
+        missingDataNotes = missingDataNotes.safeStrings(),
+        updatedProUser = updatedProUser?.toDomain(),
+        proCandidates = proCandidates.safeMap { it.toDomain() },
+        createdExercises = createdExercises.safeMap { it.toDomain() },
+        exerciseDraftResult = exerciseDraftResult?.toDomain(),
+        bulkGenerationJob = bulkGenerationJob?.toDomain()
+    )
+}
+
+fun ExerciseDraftBatchResultDto.toDomain() = ExerciseDraftBatchResult(
+    success = success,
+    validationFailed = validationFailed,
+    errorMessage = errorMessage,
+    failureReasonCode = failureReasonCode,
+    category = category,
+    requestedCount = requestedCount,
+    createdCount = createdCount,
+    validCount = validCount,
+    duplicateCount = duplicateCount,
+    rejectedCount = rejectedCount,
+    retryCount = retryCount,
+    validationErrors = validationErrors.safeStrings(),
+    createdExercises = createdExercises.safeMap { it.toDomain() },
+    existingDrafts = existingDrafts.safeMap { it.toDomain() },
+    message = message
 )
 
 fun GettingStartedProgramPreviewDto.toDomain() = GettingStartedProgramPreview(
     program = program?.toDomain(),
     valid = valid,
-    validationErrors = validationErrors,
+    validationErrors = validationErrors.safeStrings(),
     targetAudience = targetAudience,
     audienceLabel = audienceLabel,
     eligibleAthleteCount = eligibleAthleteCount,
@@ -318,7 +369,7 @@ fun GettingStartedCampaignSummaryDto.toDomain() = GettingStartedCampaignSummary(
     enrollments = enrollments,
     publishedAt = publishedAt,
     updatedAt = updatedAt,
-    days = days.map { it.toDomain() }
+    days = days.safeMap { it.toDomain() }
 )
 
 fun GettingStartedCampaignAnalyticsDto.toDomain() = GettingStartedCampaignAnalytics(
@@ -373,7 +424,7 @@ fun AdminConfirmationDecisionResponseDto.toDomain() = AdminConfirmationDecision(
     reply = reply,
     execution = execution?.toDomain(),
     gettingStartedProgram = gettingStartedProgram?.toDomain(),
-    activeCampaigns = activeCampaigns.map { it.toDomain() },
+    activeCampaigns = activeCampaigns.safeMap { it.toDomain() },
     updatedUser = updatedUser?.toDomain()
 )
 
@@ -385,8 +436,8 @@ fun AdminTimeRangeMetadataDto.toDomain() = AdminTimeRange(
 )
 
 fun AdminToolExecutionRecordDto.toDomain() = AdminToolExecution(
-    toolName = toolName,
-    status = status,
+    toolName = toolName.orEmpty(),
+    status = status.orEmpty(),
     parametersSummary = parametersSummary,
     summary = summary,
     recordCount = recordCount,
@@ -395,7 +446,7 @@ fun AdminToolExecutionRecordDto.toDomain() = AdminToolExecution(
 )
 
 fun AdminBucketCountDto.toDomain() = AdminBucketCount(
-    label = label,
+    label = label.orEmpty(),
     count = count,
     percentage = percentage
 )
@@ -421,7 +472,7 @@ fun AdminUserSegmentFilter.toDto() = AdminUserSegmentFilterRequestDto(
 )
 
 fun <T, R> AdminPagedResultDto<T>.toDomain(map: (T) -> R) = AdminPage(
-    content = items.map(map),
+    content = items.safeMap(map),
     page = page,
     size = size,
     totalElements = totalElements,
@@ -435,8 +486,8 @@ fun AdminGlobalUserSummaryDto.toDomain() = AdminGlobalUserSummary(
     displayName = displayName,
     maskedEmail = maskedEmail,
     email = email,
-    role = role,
-    accountCategory = accountCategory,
+    role = role ?: "ROLE_USER",
+    accountCategory = accountCategory ?: "CLIENT",
     experienceLevel = experienceLevel,
     trainingExperience = trainingExperience,
     primaryGoals = primaryGoals,
@@ -444,7 +495,7 @@ fun AdminGlobalUserSummaryDto.toDomain() = AdminGlobalUserSummary(
     preferredFrequency = preferredFrequency,
     registeredAt = registeredAt,
     lastActivityAt = lastActivityAt,
-    activityStatus = activityStatus,
+    activityStatus = activityStatus ?: "INACTIVE",
     daysSinceLastWorkout = daysSinceLastWorkout,
     totalWorkouts = totalWorkouts,
     completedWorkouts = completedWorkouts,
@@ -486,10 +537,10 @@ fun AdminGlobalUserStatisticsDto.toDomain() = AdminGlobalUserStatistics(
     totalPersonalRecordsAllTime = totalPersonalRecordsAllTime,
     newPersonalRecordsInRange = newPersonalRecordsInRange,
     usersWithStalePrs30PlusDays = usersWithStalePrs30PlusDays,
-    experienceLevelDistribution = experienceLevelDistribution.map { it.toDomain() },
-    activityStatusDistribution = activityStatusDistribution.map { it.toDomain() },
-    topFitnessGoals = topFitnessGoals.map { it.toDomain() },
-    missingDataNotes = missingDataNotes
+    experienceLevelDistribution = experienceLevelDistribution.safeMap { it.toDomain() },
+    activityStatusDistribution = activityStatusDistribution.safeMap { it.toDomain() },
+    topFitnessGoals = topFitnessGoals.safeMap { it.toDomain() },
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminUserDetailDossierDto.toDomain() = AdminUserDetailDossier(
@@ -499,8 +550,8 @@ fun AdminUserDetailDossierDto.toDomain() = AdminUserDetailDossier(
     displayName = displayName,
     maskedEmail = maskedEmail,
     email = email,
-    role = role,
-    accountCategory = accountCategory,
+    role = role ?: "ROLE_USER",
+    accountCategory = accountCategory ?: "CLIENT",
     gender = gender,
     bio = bio,
     experienceLevel = experienceLevel,
@@ -513,15 +564,15 @@ fun AdminUserDetailDossierDto.toDomain() = AdminUserDetailDossier(
     latestWeightKg = latestWeightKg,
     latestBodyFatPercentage = latestBodyFatPercentage,
     latestMeasurementAt = latestMeasurementAt,
-    inferredAvailableEquipment = inferredAvailableEquipment,
+    inferredAvailableEquipment = inferredAvailableEquipment.safeStrings(),
     registeredAt = registeredAt,
     coachProfile = coachProfile?.toDomain(),
     workoutSummary = workoutSummary?.toDomain(),
     personalRecordsSummary = personalRecordsSummary?.toDomain(),
     progressSummary = progressSummary?.toDomain(),
     activitySummary = activitySummary?.toDomain(),
-    coachRelationships = coachRelationships.map { it.toDomain() },
-    missingDataFields = missingDataFields
+    coachRelationships = coachRelationships.safeMap { it.toDomain() },
+    missingDataFields = missingDataFields.safeStrings()
 )
 
 fun AdminCoachProfileSummaryDto.toDomain() = AdminCoachProfileSummary(
@@ -538,10 +589,10 @@ fun AdminCoachProfileSummaryDto.toDomain() = AdminCoachProfileSummary(
 
 fun AdminCoachRelationshipItemDto.toDomain() = AdminCoachRelationshipItem(
     relationshipId = relationshipId,
-    counterpartRole = counterpartRole,
+    counterpartRole = counterpartRole.orEmpty(),
     counterpartUserId = counterpartUserId,
     counterpartName = counterpartName,
-    status = status,
+    status = status.orEmpty(),
     requestedByRole = requestedByRole,
     createdAt = createdAt
 )
@@ -559,15 +610,15 @@ fun AdminUserWorkoutHistoryDto.toDomain() = AdminUserWorkoutHistory(
     consistencyTrend = consistencyTrend,
     completedExercisesCount = completedExercisesCount,
     pendingOrIncompleteExercisesCount = pendingOrIncompleteExercisesCount,
-    assignedPlanNames = assignedPlans.mapNotNull { it.planName?.let { n -> "$n (${it.status})" } },
-    personalPlanNames = personalPlans.map { "${it.name}${if (it.aiGenerated) " [AI]" else ""}" },
-    recentSessionLabels = recentSessions.map {
+    assignedPlanNames = assignedPlans.safeMapNotNull { it.planName?.let { n -> "$n (${it.status})" } },
+    personalPlanNames = personalPlans.safeMap { "${it.name}${if (it.aiGenerated) " [AI]" else ""}" },
+    recentSessionLabels = recentSessions.safeMap {
         "${it.workoutDate ?: ""} • ${it.title ?: "Session #${it.sessionId}"} [${it.status}] (${it.completedExercises}/${it.totalExercises} ex)"
     },
-    abandonedWorkoutLabels = abandonedOrIncompleteWorkouts.map {
+    abandonedWorkoutLabels = abandonedOrIncompleteWorkouts.safeMap {
         "${it.workoutDate ?: ""} • ${it.title ?: "Session #${it.sessionId}"} [${it.status}]"
     },
-    missingDataNotes = missingDataNotes
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminUserPersonalRecordsDto.toDomain() = AdminUserPersonalRecords(
@@ -579,14 +630,14 @@ fun AdminUserPersonalRecordsDto.toDomain() = AdminUserPersonalRecords(
     daysSinceLastPr = daysSinceLastPr,
     sharedPrCount = sharedPrCount,
     coachFeedbackCount = coachFeedbackCount,
-    recordSummaries = records.map {
+    recordSummaries = records.safeMap {
         val imp = it.improvementPercentage?.let { p -> " (+${String.format(java.util.Locale.US, "%.1f%%", p)})" } ?: ""
         "${it.exerciseName ?: "Exercise"} [${it.recordType ?: "PR"}]: ${it.recordValue ?: "-"} ${it.unit ?: ""}$imp"
     },
-    feedbackSummaries = sharingAndFeedbackHistory.mapNotNull {
+    feedbackSummaries = sharingAndFeedbackHistory.safeMapNotNull {
         it.coachFeedback?.let { fb -> "${it.coachName ?: "Coach"} on ${it.exerciseName ?: "PR"}: \"$fb\"" }
     },
-    missingDataNotes = missingDataNotes
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminUserProgressDto.toDomain() = AdminUserProgress(
@@ -595,17 +646,17 @@ fun AdminUserProgressDto.toDomain() = AdminUserProgress(
     previousPeriodWorkouts = previousPeriodWorkouts,
     workoutVolumeDeltaPercent = workoutVolumeDeltaPercent,
     consistencyTrend = consistencyTrend,
-    topExercises = exercisePerformance.take(6).map {
+    topExercises = exercisePerformance.safeFilterNotNull().take(6).map {
         "${it.exerciseName}: ${it.completedCount}/${it.attempts} (${String.format(java.util.Locale.US, "%.0f%%", it.completionRate)})"
     },
-    strengthProgressionSummaries = strengthProgression.take(6).map {
+    strengthProgressionSummaries = strengthProgression.safeFilterNotNull().take(6).map {
         val imp = it.bestImprovementPercent?.let { p -> " best +${String.format(java.util.Locale.US, "%.1f%%", p)}" } ?: ""
         "${it.exerciseName} [${it.recordType ?: ""}]: ${it.latestValue ?: "-"} ${it.unit ?: ""}$imp"
     },
-    bodyMetricSummaries = bodyMetricTrends.take(5).map {
+    bodyMetricSummaries = bodyMetricTrends.safeFilterNotNull().take(5).map {
         "Weight ${it.weightKg ?: "-"}kg, BF ${it.bodyFatPercentage ?: "-"}% (${it.measuredAt?.take(10) ?: ""})"
     },
-    missingDataNotes = missingDataNotes
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminUserActivityDto.toDomain() = AdminUserActivity(
@@ -622,9 +673,9 @@ fun AdminUserActivityDto.toDomain() = AdminUserActivity(
     liveAnalysisSessionsInRange = liveAnalysisSessionsInRange,
     videoAnalysesInRange = videoAnalysesInRange,
     prRecordsLoggedInRange = prRecordsLoggedInRange,
-    topAiIntents = topAiIntents.map { it.toDomain() },
+    topAiIntents = topAiIntents.safeMap { it.toDomain() },
     privacyNotice = privacyNotice,
-    missingDataNotes = missingDataNotes
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminCoachClientStatisticsDto.toDomain() = AdminCoachClientStatistics(
@@ -639,11 +690,11 @@ fun AdminCoachClientStatisticsDto.toDomain() = AdminCoachClientStatistics(
     activeAssignedPlans = activeAssignedPlans,
     totalSharedPrs = totalSharedPrs,
     feedbackResponseRate = feedbackResponseRate,
-    topCoachNames = topCoaches.map {
+    topCoachNames = topCoaches.safeMap {
         "${it.coachName ?: "Coach #${it.coachUserId}"} (${it.activeClients} active, ${it.activeAssignedPlans} plans)"
     },
-    unassignedCoachCandidates = unassignedCoachCandidates.map { it.toDomain() },
-    missingDataNotes = missingDataNotes
+    unassignedCoachCandidates = unassignedCoachCandidates.safeMap { it.toDomain() },
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminPlatformEngagementDto.toDomain() = AdminPlatformEngagement(
@@ -652,18 +703,18 @@ fun AdminPlatformEngagementDto.toDomain() = AdminPlatformEngagement(
     wauCount = wauCount,
     mauCount = mauCount,
     stickinessDauToMauPercent = stickinessDauToMauPercent,
-    experienceComparisons = experienceComparisons.map { it.toDomain() },
-    topSkillImprovers = topSkillImprovers.map { it.toDomain() },
-    decliningConsistencyUsers = decliningConsistencyUsers.map { it.toDomain() },
-    stalePrUsers = stalePrUsers.map { it.toDomain() },
+    experienceComparisons = experienceComparisons.safeMap { it.toDomain() },
+    topSkillImprovers = topSkillImprovers.safeMap { it.toDomain() },
+    decliningConsistencyUsers = decliningConsistencyUsers.safeMap { it.toDomain() },
+    stalePrUsers = stalePrUsers.safeMap { it.toDomain() },
     totalChatMessagesInRange = chatAndAiUsageSummary?.totalChatMessagesInRange ?: 0L,
     totalAiMessagesInRange = chatAndAiUsageSummary?.totalAiMessagesInRange ?: 0L,
     workoutPlannerRunsInRange = chatAndAiUsageSummary?.workoutPlannerRunsInRange ?: 0L,
-    missingDataNotes = missingDataNotes
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminExperienceComparisonItemDto.toDomain() = AdminExperienceComparison(
-    experienceLevel = experienceLevel,
+    experienceLevel = experienceLevel.orEmpty(),
     userCount = userCount,
     activeUserCount = activeUserCount,
     activeRatePercent = activeRatePercent,
@@ -692,12 +743,12 @@ fun AdminUserSegmentsDto.toDomain() = AdminUserSegments(
     page = page,
     size = size,
     totalPages = totalPages,
-    users = users.map { it.toDomain() },
-    experienceBreakdown = experienceBreakdown.map { it.toDomain() },
-    activityBreakdown = activityBreakdown.map { it.toDomain() },
-    goalBreakdown = goalBreakdown.map { it.toDomain() },
-    coachStatusBreakdown = coachStatusBreakdown.map { it.toDomain() },
-    missingDataNotes = missingDataNotes
+    users = users.safeMap { it.toDomain() },
+    experienceBreakdown = experienceBreakdown.safeMap { it.toDomain() },
+    activityBreakdown = activityBreakdown.safeMap { it.toDomain() },
+    goalBreakdown = goalBreakdown.safeMap { it.toDomain() },
+    coachStatusBreakdown = coachStatusBreakdown.safeMap { it.toDomain() },
+    missingDataNotes = missingDataNotes.safeStrings()
 )
 
 fun AdminPlatformOverviewDto.toDomain() = AdminPlatformOverview(
@@ -734,22 +785,22 @@ fun AdminTrainingAnalyticsDto.toDomain() = AdminTrainingAnalytics(
     range = range ?: "LAST_30_DAYS",
     startDate = startDate,
     endDate = endDate,
-    mostPerformedExercises = mostPerformedExercises.map { it.toDomain() },
-    highestCompletionRateExercises = highestCompletionRateExercises.map { it.toDomain() },
-    skillFocusBreakdown = skillFocusBreakdown.map { it.toDomain() },
-    commonTrainingGoals = commonTrainingGoals.map { it.toDomain() },
+    mostPerformedExercises = mostPerformedExercises.safeMap { it.toDomain() },
+    highestCompletionRateExercises = highestCompletionRateExercises.safeMap { it.toDomain() },
+    skillFocusBreakdown = skillFocusBreakdown.safeMap { it.toDomain() },
+    commonTrainingGoals = commonTrainingGoals.safeMap { it.toDomain() },
     inactiveUsersSummary = inactiveUsersSummary?.toDomain(),
     planAdherenceSummary = planAdherenceSummary?.toDomain(),
-    topEngagedPrograms = topEngagedPrograms.map { it.toDomain() },
-    exerciseLibraryByCategory = exerciseLibraryByCategory,
-    exerciseLibraryByDifficulty = exerciseLibraryByDifficulty
+    topEngagedPrograms = topEngagedPrograms.safeMap { it.toDomain() },
+    exerciseLibraryByCategory = exerciseLibraryByCategory.safeMapValues(),
+    exerciseLibraryByDifficulty = exerciseLibraryByDifficulty.safeMapValues()
 )
 
 fun AdminExerciseUsageStatDto.toDomain() = AdminExerciseUsageStat(
     exerciseId = exerciseId,
-    exerciseName = exerciseName,
-    category = category,
-    difficulty = difficulty,
+    exerciseName = exerciseName.orEmpty(),
+    category = category.orEmpty(),
+    difficulty = difficulty.orEmpty(),
     sessionPerformances = sessionPerformances,
     completedPerformances = completedPerformances,
     planAssignmentsCount = planAssignmentsCount,
@@ -758,17 +809,19 @@ fun AdminExerciseUsageStatDto.toDomain() = AdminExerciseUsageStat(
 )
 
 fun AdminSkillFocusStatDto.toDomain() = AdminSkillFocusStat(
-    skillName = skillName,
+    skillName = skillName.orEmpty(),
     existingExerciseCount = existingExerciseCount,
     planReferencesCount = planReferencesCount,
     sessionPerformancesCount = sessionPerformancesCount,
     prCount = prCount,
     interestedUsersCount = interestedUsersCount,
-    missingProgressions = missingProgressions
+    missingProgressions = missingProgressions.safeStrings(),
+    trainingType = trainingType?.takeIf { it.isNotBlank() } ?: "CALISTHENICS",
+    category = category.orEmpty()
 )
 
 fun AdminGoalStatDto.toDomain() = AdminGoalStat(
-    goal = goal,
+    goal = goal.orEmpty(),
     userCount = userCount,
     percentage = percentage
 )
@@ -791,9 +844,9 @@ fun AdminPlanAdherenceSummaryDto.toDomain() = AdminPlanAdherenceSummary(
 
 fun AdminProgramEngagementStatDto.toDomain() = AdminProgramEngagementStat(
     planId = planId,
-    planName = planName,
-    splitType = splitType,
-    ownerName = ownerName,
+    planName = planName.orEmpty(),
+    splitType = splitType.orEmpty(),
+    ownerName = ownerName.orEmpty(),
     aiGenerated = aiGenerated,
     completedSessionsCount = completedSessionsCount,
     totalSessionsCount = totalSessionsCount,
@@ -804,8 +857,8 @@ fun AdminAiRecommendationDto.toDomain() = AdminAiRecommendation(
     id = id,
     type = type,
     status = status,
-    priority = priority,
-    title = title,
+    priority = priority ?: "MEDIUM",
+    title = title.orEmpty(),
     summary = summary,
     rationale = rationale,
     exerciseDetails = exerciseDetails?.toDomain(),
@@ -820,10 +873,10 @@ fun AdminAiRecommendationDto.toDomain() = AdminAiRecommendation(
 )
 
 fun ExerciseRecommendationPayloadDto.toDomain() = ExerciseRecommendationDetails(
-    name = name,
+    name = name.orEmpty(),
     code = code,
-    category = category,
-    difficulty = difficulty,
+    category = category ?: "SKILL",
+    difficulty = difficulty ?: "INTERMEDIATE",
     targetSkill = targetSkill,
     progressionLevel = progressionLevel,
     prerequisites = prerequisites,
@@ -835,7 +888,7 @@ fun ExerciseRecommendationPayloadDto.toDomain() = ExerciseRecommendationDetails(
 )
 
 fun WorkoutProgramRecommendationPayloadDto.toDomain() = WorkoutProgramRecommendationDetails(
-    programName = programName,
+    programName = programName.orEmpty(),
     targetAudience = targetAudience,
     trainingLevel = trainingLevel,
     weeklyFrequency = weeklyFrequency,
@@ -845,19 +898,19 @@ fun WorkoutProgramRecommendationPayloadDto.toDomain() = WorkoutProgramRecommenda
     requiredEquipment = requiredEquipment,
     safetyConsiderations = safetyConsiderations,
     rationale = rationale,
-    days = days.map { it.toDomain() }
+    days = days.safeMap { it.toDomain() }
 )
 
 fun ProgramDayPayloadDto.toDomain() = AdminProgramDay(
-    dayOfWeek = dayOfWeek,
-    title = title,
+    dayOfWeek = dayOfWeek.orEmpty(),
+    title = title.orEmpty(),
     restDay = restDay,
-    exercises = exercises.map { it.toDomain() }
+    exercises = exercises.safeMap { it.toDomain() }
 )
 
 fun ProgramExercisePayloadDto.toDomain() = AdminProgramExercise(
     exerciseId = exerciseId,
-    exerciseName = exerciseName,
+    exerciseName = exerciseName.orEmpty(),
     sets = sets,
     reps = reps,
     holdSeconds = holdSeconds,
@@ -866,7 +919,7 @@ fun ProgramExercisePayloadDto.toDomain() = AdminProgramExercise(
 )
 
 fun OperationalRecommendationPayloadDto.toDomain() = OperationalRecommendationDetails(
-    identifiedIssue = identifiedIssue,
+    identifiedIssue = identifiedIssue.orEmpty(),
     supportingData = supportingData,
     suggestedAction = suggestedAction,
     expectedBenefit = expectedBenefit,
@@ -875,9 +928,9 @@ fun OperationalRecommendationPayloadDto.toDomain() = OperationalRecommendationDe
 
 fun BulkExerciseGenerationJobDto.toDomain() = BulkExerciseGenerationJob(
     id = id,
-    jobUid = jobUid,
+    jobUid = jobUid.orEmpty(),
     conversationId = conversationId,
-    prompt = prompt,
+    prompt = prompt.orEmpty(),
     trainingTypeFilter = trainingTypeFilter,
     categoriesFilter = categoriesFilter,
     requestedQuantity = requestedQuantity,
@@ -889,12 +942,12 @@ fun BulkExerciseGenerationJobDto.toDomain() = BulkExerciseGenerationJob(
     processedBatches = processedBatches,
     totalBatchesEstimated = totalBatchesEstimated,
     progressPercent = progressPercent,
-    status = status,
+    status = status ?: "PENDING",
     errorMessage = errorMessage,
     summaryPosted = summaryPosted,
     canResume = canResume,
-    statusMessage = statusMessage,
-    skippedDuplicateSamples = skippedDuplicateSamples,
+    statusMessage = statusMessage.orEmpty(),
+    skippedDuplicateSamples = skippedDuplicateSamples.safeStrings(),
     createdAt = createdAt,
     startedAt = startedAt,
     completedAt = completedAt,
@@ -905,12 +958,12 @@ fun BulkExerciseGenerationItemDto.toDomain() = BulkExerciseGenerationItem(
     id = id,
     sequenceNumber = sequenceNumber,
     exerciseId = exerciseId,
-    exerciseName = exerciseName,
+    exerciseName = exerciseName.orEmpty(),
     exerciseCode = exerciseCode,
     trainingType = trainingType,
     category = category,
     difficulty = difficulty,
-    outcome = outcome,
+    outcome = outcome.orEmpty(),
     reason = reason,
     batchNumber = batchNumber,
     createdAt = createdAt

@@ -27,25 +27,25 @@ data class CommitAiWorkoutPlanRequestDto(
 )
 
 data class AiWorkoutPlanPreviewDto(
-    @SerializedName("planName") val planName: String,
+    @SerializedName("planName") val planName: String?,
     @SerializedName("description") val description: String? = null,
     @SerializedName("durationWeeks") val durationWeeks: Int? = 4,
     @SerializedName("startDate") val startDate: String? = null,
     @SerializedName("splitType") val splitType: String? = null,
-    @SerializedName("sessions") val sessions: List<AiWorkoutSessionPreviewDto> = emptyList(),
+    @SerializedName("sessions") val sessions: List<AiWorkoutSessionPreviewDto>? = emptyList(),
     @SerializedName("metadata") val metadata: AiWorkoutMetadataDto? = null
 )
 
 data class AiWorkoutSessionPreviewDto(
-    @SerializedName("dayOfWeek") val dayOfWeek: String,
-    @SerializedName("title") val title: String,
+    @SerializedName("dayOfWeek") val dayOfWeek: String?,
+    @SerializedName("title") val title: String?,
     @SerializedName("restDay") val restDay: Boolean = false,
-    @SerializedName("exercises") val exercises: List<AiWorkoutExercisePreviewDto> = emptyList()
+    @SerializedName("exercises") val exercises: List<AiWorkoutExercisePreviewDto>? = emptyList()
 )
 
 data class AiWorkoutExercisePreviewDto(
     @SerializedName("exerciseId") val exerciseId: Long? = null,
-    @SerializedName("exerciseName") val exerciseName: String,
+    @SerializedName("exerciseName") val exerciseName: String?,
     @SerializedName("exerciseCode") val exerciseCode: String? = null,
     @SerializedName("category") val category: String? = null,
     @SerializedName("sets") val sets: Int? = null,
