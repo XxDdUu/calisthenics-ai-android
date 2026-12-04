@@ -37,6 +37,7 @@ import com.calisthenics.ai.domain.repository.LiveAnalysisRepository
 import com.calisthenics.ai.ui.components.ErrorView
 import com.calisthenics.ai.ui.components.LoadingView
 import com.calisthenics.ai.ui.navigation.FloatingBottomBarDefaults
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.LocalAppColors
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -172,6 +173,7 @@ fun LiveAnalysisHistoryScreen(
                             contentDescription = stringResource(R.string.common_retry)
                         )
                     }
+                    SidebarMenuIconButton(tint = MaterialTheme.colorScheme.onBackground)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,

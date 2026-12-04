@@ -193,6 +193,15 @@ sealed interface AiActionCard {
         val preview: WorkoutPlanChangePreview
     ) : AiActionCard
 
+    /** RECOVERY_CARD metadata (contract §6). Pain/safety cards have no actions. */
+    data class RecoveryCard(
+        val assessment: RecoveryAssessment,
+        val actions: List<RecoveryCardAction>,
+        val signalsSaved: Boolean,
+        val activeSessionId: Long?,
+        val safetyPain: Boolean
+    ) : AiActionCard
+
     data class WorkoutPlanPreviewCancelled(
         val previewId: String? = null,
         val status: WorkoutPlanPreviewStatus = WorkoutPlanPreviewStatus.CANCELLED,

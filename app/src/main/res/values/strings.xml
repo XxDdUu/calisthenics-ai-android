@@ -1411,4 +1411,60 @@
     <string name="admin_report_previous_reports">Previous Reports on This User (%1$d)</string>
     <string name="admin_report_timeline">Audit Timeline</string>
     <string name="admin_report_action_notice">Note: Moderation actions are recorded in the report audit trail; account login blocking is managed separately.</string>
+
+    <!-- Exercise Search & Navigation Sidebar -->
+    <string name="all_regions">All Regions</string>
+    <string name="any_muscle">Any Muscle</string>
+    <string name="use_custom_exercise_format">Use \"%1$s\"</string>
+    <string name="open_navigation_menu">Open navigation menu</string>
+    <string name="close_navigation_menu">Close navigation menu</string>
+    <string name="nav_live_analysis">Live Analysis</string>
+    <string name="nav_ai_coach">AI Coach</string>
+    <string name="nav_notifications">Notifications</string>
+    <string name="sidebar_section_main">Main</string>
+    <string name="sidebar_section_tools">Tools</string>
+    <string name="sidebar_section_community">Community</string>
+    <string name="sidebar_section_account">Account</string>
+    <string name="sidebar_section_admin">Administration</string>
+    <string name="sidebar_subtitle">Calisthenics &amp; AI Training</string>
+
+    <!-- Exercise Progression Trees -->
+    <string name="nav_exercise_trees">Exercise Trees</string>
+    <string name="exercise_trees_title">Exercise Trees</string>
+    <string name="exercise_trees_subtitle">Interactive progression paths from Beginner to Elite</string>
+    <string name="exercise_trees_search_placeholder">Search exercises, muscles, equipment...</string>
+
+    <!-- Fitness Goals Onboarding -->
+    <string name="fitness_goals_onboarding_title">What are your fitness goals?</string>
+    <string name="fitness_goals_onboarding_subtitle">Choose one or more goals.</string>
+    <string name="fitness_goal_build_muscle_strength">Build muscle &amp; strength</string>
+    <string name="fitness_goal_learn_calisthenics_skills">Learn calisthenics skills</string>
+    <string name="fitness_goal_develop_glutes_lower_body">Develop glutes &amp; lower body</string>
+    <string name="fitness_goal_improve_flexibility">Improve flexibility &amp; mobility</string>
+    <string name="fitness_goal_lose_fat_conditioning">Lose fat &amp; improve conditioning</string>
+    <string name="fitness_goal_improve_general_fitness">Improve general fitness</string>
+    <string name="fitness_goals_continue">Continue</string>
+    <string name="fitness_goals_skip">Skip</string>
+    <string name="fitness_goals_generating_title">Creating your personalized workout plan...</string>
+    <string name="fitness_goals_generating_subtitle">Tailoring exercises, volume, and recovery to your goals.</string>
+    <string name="fitness_goals_error_title">Could not create your workout plan</string>
+    <string name="fitness_goals_retry">Retry</string>
+    <string name="fitness_goals_change_selection">Edit selection</string>
+    <string name="fitness_goals_offline_error">You appear to be offline. Check your internet connection and tap Retry.</string>
+
+    <!-- Training Style Onboarding -->
+    <string name="training_style_onboarding_title">How do you prefer to train?</string>
+    <string name="training_style_onboarding_subtitle">Choose your preferred training style.</string>
+    <string name="training_style_calisthenics_title">Calisthenics</string>
+    <string name="training_style_calisthenics_desc">Bodyweight exercises, strength skills, pull-ups, push-ups, planche, front lever, etc.</string>
+    <string name="training_style_gym_title">Gym</string>
+    <string name="training_style_gym_desc">Weight machines, dumbbells, barbells, resistance training and hypertrophy.</string>
+    <string name="training_style_hybrid_title">Hybrid</string>
+    <string name="training_style_hybrid_desc">A combination of calisthenics and gym training.</string>
+    <string name="training_style_back_content_desc">Back to fitness goals</string>
+
+    <!-- Adaptive Recovery & Deload -->
+    <string name="nav_recovery">Recovery &amp; Deload</string>
+    <string name="recovery_checkin_title">Daily Recovery Check-in</string>
+    <string name="recovery_deload_preview_title">Deload Plan Preview</string>
 </resources>

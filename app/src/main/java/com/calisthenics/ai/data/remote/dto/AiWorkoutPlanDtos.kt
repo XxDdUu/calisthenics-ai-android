@@ -8,7 +8,9 @@ data class GenerateAiWorkoutPlanRequestDto(
     @SerializedName("fitnessLevel") val fitnessLevel: String? = null,
     @SerializedName("preferredSplit") val preferredSplit: String? = null,
     @SerializedName("startDate") val startDate: String? = null,
-    @SerializedName("durationWeeks") val durationWeeks: Int? = null
+    @SerializedName("durationWeeks") val durationWeeks: Int? = null,
+    @SerializedName("fitnessGoals") val fitnessGoals: List<String>? = null,
+    @SerializedName("trainingStyle") val trainingStyle: String? = null
 )
 
 data class ModifyAiWorkoutPlanRequestDto(

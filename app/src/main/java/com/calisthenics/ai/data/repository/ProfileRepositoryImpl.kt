@@ -1,5 +1,6 @@
 package com.calisthenics.ai.data.repository
 
+import com.calisthenics.ai.data.local.FitnessGoalsSessionStore
 import com.calisthenics.ai.data.local.GenderSessionStore
 import com.calisthenics.ai.data.local.TokenManager
 import com.calisthenics.ai.data.mapper.toDomain
@@ -10,8 +11,10 @@ import com.calisthenics.ai.data.remote.dto.ReorderProfileMediaRequestDto
 import com.calisthenics.ai.domain.model.ClientProfile
 import com.calisthenics.ai.domain.model.ClientTrainingOverview
 import com.calisthenics.ai.domain.model.CoachProfile
+import com.calisthenics.ai.domain.model.FitnessGoal
 import com.calisthenics.ai.domain.model.ProfileMediaItem
 import com.calisthenics.ai.domain.model.ProfileType
+import com.calisthenics.ai.domain.model.TrainingStyle
 import com.calisthenics.ai.domain.repository.ProfileRepository
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -27,7 +30,8 @@ import javax.inject.Singleton
 class ProfileRepositoryImpl @Inject constructor(
     private val api: CalisthenicsApi,
     private val tokenManager: TokenManager,
-    private val genderSessionStore: GenderSessionStore
+    private val genderSessionStore: GenderSessionStore,
+    private val fitnessGoalsSessionStore: FitnessGoalsSessionStore = FitnessGoalsSessionStore()
 ) : ProfileRepository {
 
     private val _profileUpdateEvents = MutableSharedFlow<ClientProfile>(replay = 1, extraBufferCapacity = 1)
@@ -55,6 +59,7 @@ class ProfileRepositoryImpl @Inject constructor(
         api.getClientProfileMe().toDomain().also { profile ->
             tokenManager.saveAccountGender(profile.userId, profile.gender?.apiValue)
             genderSessionStore.publish(profile.userId, profile.gender, isBackendConfirmed = true)
+            syncFitnessGoalsFromProfile(profile)
             _profileUpdateEvents.tryEmit(profile)
         }
     }
@@ -63,7 +68,30 @@ class ProfileRepositoryImpl @Inject constructor(
         api.updateClientProfileMe(request).toDomain().also { profile ->
             tokenManager.saveAccountGender(profile.userId, profile.gender?.apiValue)
             genderSessionStore.publish(profile.userId, profile.gender, isBackendConfirmed = true)
+            syncFitnessGoalsFromProfile(profile)
             _profileUpdateEvents.tryEmit(profile)
+        }
+    }
+
+    private fun syncFitnessGoalsFromProfile(profile: ClientProfile) {
+        val parsedGoals = FitnessGoal.parseGoals(profile.primaryGoals)
+        val cachedStyle = TrainingStyle.fromApi(tokenManager.getAccountTrainingStyle(profile.userId))
+        val resolvedStyle = profile.trainingStyle ?: cachedStyle
+        if (profile.trainingStyle != null) {
+            tokenManager.saveAccountTrainingStyle(profile.userId, profile.trainingStyle.apiValue)
+        }
+        if (parsedGoals.isNotEmpty() || resolvedStyle != null) {
+            if (parsedGoals.isNotEmpty()) {
+                tokenManager.saveAccountFitnessGoals(profile.userId, parsedGoals.map { it.apiValue })
+            }
+            val isCompleted = tokenManager.isAccountFitnessGoalsOnboardingCompleted(profile.userId)
+            fitnessGoalsSessionStore.publish(
+                userId = profile.userId,
+                goals = parsedGoals,
+                isOnboardingCompleted = isCompleted,
+                isBackendConfirmed = true,
+                trainingStyle = resolvedStyle
+            )
         }
     }
 

@@ -68,6 +68,8 @@ fun HomeDashboard(
     onOpenWorkoutPlans: () -> Unit = {},
     onNotificationsClick: () -> Unit = {},
     onProfileClick: () -> Unit = {},
+    onMenuClick: (() -> Unit)? = null,
+    isSidebarOpen: Boolean = false,
     openProgramDetailsSignal: Boolean = false,
     onConsumeOpenProgramDetailsSignal: () -> Unit = {},
     viewModel: HomeViewModel = hiltViewModel()
@@ -163,7 +165,9 @@ fun HomeDashboard(
                     unreadCount = state.unreadNotificationCount,
                     unreadCountAvailable = state.unreadCountAvailable,
                     onNotificationsClick = onNotificationsClick,
-                    onProfileClick = onProfileClick
+                    onProfileClick = onProfileClick,
+                    onMenuClick = onMenuClick,
+                    isMenuOpen = isSidebarOpen
                 )
             }
         }

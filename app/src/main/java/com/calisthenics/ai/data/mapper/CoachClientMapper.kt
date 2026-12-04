@@ -81,7 +81,9 @@ fun ClientProfileDto.toDomain() = ClientProfile(
     heightCm = heightCm,
     weightKg = weightKg,
     connectedCoach = connectedCoach?.toDomain(),
-    gender = Gender.fromApi(gender)
+    gender = Gender.fromApi(gender),
+    trainingStyle = TrainingStyle.fromApi(trainingStyle)
+        ?: TrainingStyle.extractFromProfileText(trainingInterests)
 )
 
 fun ClientTrainingOverviewDto.toDomain() = ClientTrainingOverview(

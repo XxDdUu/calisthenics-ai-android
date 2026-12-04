@@ -23,6 +23,7 @@ class AccountSessionCleanupCoordinator @Inject constructor(
     private val chatWebSocketClient: ChatWebSocketClient,
     private val genderSessionStore: GenderSessionStore,
     private val onboardingSessionStore: OnboardingSessionStore = OnboardingSessionStore(),
+    private val fitnessGoalsSessionStore: FitnessGoalsSessionStore = FitnessGoalsSessionStore(),
     private val liveSessionSnapshotCache: LiveSessionSnapshotCache,
     private val workoutSessionRepository: WorkoutSessionRepositoryImpl,
     private val okHttpClient: OkHttpClient
@@ -55,9 +56,11 @@ class AccountSessionCleanupCoordinator @Inject constructor(
         if (!next.isAuthenticated) {
             genderSessionStore.clear()
             onboardingSessionStore.clear()
+            fitnessGoalsSessionStore.clear()
         } else if (genderSessionStore.state.value?.userId != next.activeUserId) {
             genderSessionStore.clear()
             onboardingSessionStore.clear()
+            fitnessGoalsSessionStore.clear()
         }
         liveSessionSnapshotCache.clearForOtherUsers(next.activeUserId)
         workoutSessionRepository.clearConflictedUpdatesForOtherUsers(next.activeUserId)

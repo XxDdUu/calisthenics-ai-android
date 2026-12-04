@@ -12,6 +12,7 @@ import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.resetMain
@@ -210,5 +211,84 @@ class UnfinishedWorkoutBubbleViewModelTest {
         testDispatcher.scheduler.runCurrent()
         assertFalse(vm.state.value.isEnabled)
         assertFalse(vm.state.value.isVisible)
+    }
+
+    @Test
+    fun preferenceReEmissionOfTrueDoesNotReopenDismissedBubbleUntilExplicitToggleOffOn() = runTest {
+        val prefsFlow = MutableSharedFlow<Boolean>(replay = 1).apply { tryEmit(true) }
+        every { workoutExperiencePreferences.unfinishedWorkoutBubbleEnabled } returns prefsFlow
+        val session = sampleUnfinishedSession()
+        coEvery { workoutSessionRepository.getActiveSessions() } returns Result.success(listOf(session))
+
+        val vm = UnfinishedWorkoutBubbleViewModel(
+            workoutSessionRepository = workoutSessionRepository,
+            workoutExperiencePreferences = workoutExperiencePreferences,
+            accountSessionManager = AccountSessionManager()
+        )
+        testDispatcher.scheduler.runCurrent()
+        vm.stopPolling()
+        assertTrue(vm.state.value.isVisible)
+
+        vm.dismiss()
+        assertFalse(vm.state.value.isVisible)
+
+        // Redundant true emission (e.g. another DataStore preference write or session emission) must keep it dismissed
+        prefsFlow.tryEmit(true)
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(vm.state.value.isDismissed)
+        assertFalse(vm.state.value.isVisible)
+
+        // Toggling off then back on explicitly re-opens the bubble
+        prefsFlow.tryEmit(false)
+        testDispatcher.scheduler.runCurrent()
+        assertFalse(vm.state.value.isVisible)
+
+        prefsFlow.tryEmit(true)
+        testDispatcher.scheduler.runCurrent()
+        assertFalse(vm.state.value.isDismissed)
+        assertTrue(vm.state.value.isVisible)
+    }
+
+    @Test
+    fun dismissedBubbleStaysHiddenAcrossReorderedSessionsPollingAndTransientEmptyEmissions() = runTest {
+        val sessionA = sampleUnfinishedSession()
+        val sessionB = sampleUnfinishedSession().copy(id = 777L, title = "Lower Body & Core")
+        val observedFlow = MutableStateFlow(listOf(sessionA, sessionB))
+        every { workoutSessionRepository.observeActiveSessions() } returns observedFlow
+        coEvery { workoutSessionRepository.getActiveSessions() } returns Result.success(listOf(sessionA, sessionB))
+
+        val vm = UnfinishedWorkoutBubbleViewModel(
+            workoutSessionRepository = workoutSessionRepository,
+            workoutExperiencePreferences = workoutExperiencePreferences,
+            accountSessionManager = AccountSessionManager()
+        )
+        testDispatcher.scheduler.runCurrent()
+        vm.stopPolling()
+        assertTrue(vm.state.value.isVisible)
+
+        vm.dismiss()
+        assertFalse(vm.state.value.isVisible)
+
+        // Room emits reversed session ordering while navigating/syncing
+        observedFlow.value = listOf(sessionB, sessionA)
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(vm.state.value.isDismissed)
+        assertFalse(vm.state.value.isVisible)
+
+        // Transient empty emission followed by reload of existing session must stay dismissed
+        observedFlow.value = emptyList()
+        testDispatcher.scheduler.runCurrent()
+        observedFlow.value = listOf(sessionA)
+        testDispatcher.scheduler.runCurrent()
+        assertTrue(vm.state.value.isDismissed)
+        assertFalse(vm.state.value.isVisible)
+
+        // Starting a brand new session ID resets dismissal and shows bubble
+        val newSession = sampleUnfinishedSession().copy(id = 888L, title = "Fresh Session")
+        observedFlow.value = listOf(newSession)
+        testDispatcher.scheduler.runCurrent()
+        assertFalse(vm.state.value.isDismissed)
+        assertTrue(vm.state.value.isVisible)
+        assertEquals(888L, vm.state.value.activeSession?.id)
     }
 }

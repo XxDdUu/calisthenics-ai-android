@@ -1,9 +1,11 @@
 package com.calisthenics.ai.domain.repository
 
 import com.calisthenics.ai.domain.model.AuthToken
+import com.calisthenics.ai.domain.model.FitnessGoal
 import com.calisthenics.ai.domain.model.Gender
 import com.calisthenics.ai.domain.model.OnboardingStatus
 import com.calisthenics.ai.domain.model.SavedAccount
+import com.calisthenics.ai.domain.model.TrainingStyle
 import com.calisthenics.ai.domain.model.UserProfile
 
 interface AuthRepository {
@@ -31,6 +33,12 @@ interface AuthRepository {
         Result.failure(UnsupportedOperationException())
     fun getCachedOnboardingStatus(userId: Long? = getUserId()): OnboardingStatus =
         OnboardingStatus.NOT_SHOWN
+    fun getCachedFitnessGoals(userId: Long? = getUserId()): List<FitnessGoal> = emptyList()
+    fun saveCachedFitnessGoals(goals: Collection<FitnessGoal>, userId: Long? = getUserId()) {}
+    fun getCachedTrainingStyle(userId: Long? = getUserId()): TrainingStyle? = null
+    fun saveCachedTrainingStyle(trainingStyle: TrainingStyle?, userId: Long? = getUserId()) {}
+    fun isFitnessGoalsOnboardingCompleted(userId: Long? = getUserId()): Boolean = false
+    fun setFitnessGoalsOnboardingCompleted(completed: Boolean, userId: Long? = getUserId()) {}
     fun isLoggedIn(): Boolean
     fun getUserRole(): String? = null
     fun getUserId(): Long? = null

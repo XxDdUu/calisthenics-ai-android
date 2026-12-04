@@ -48,10 +48,14 @@ import com.calisthenics.ai.ui.components.aichat.AiAssistantMessageBubble
 import com.calisthenics.ai.ui.components.aichat.AiChatComposer
 import com.calisthenics.ai.ui.components.aichat.AiStatusRow
 import com.calisthenics.ai.ui.components.aichat.AiUserMessageBubble
+import com.calisthenics.ai.ui.components.aichat.ConsultationRecommendationButton
 import com.calisthenics.ai.ui.components.aichat.ExerciseRecommendationCard
+import com.calisthenics.ai.ui.components.aichat.RecoveryRecommendationCard
+import com.calisthenics.ai.ui.components.aichat.WorkoutConsultationActionHelper
 import com.calisthenics.ai.ui.components.aichat.WorkoutConsultationCard
 import com.calisthenics.ai.ui.components.aichat.WorkoutPlanPreviewCard
 import com.calisthenics.ai.ui.components.markdown.AiMarkdownText
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -69,6 +73,8 @@ fun AiChatScreen(
     onViewPrsClick: () -> Unit = {},
     onViewPlansClick: () -> Unit = {},
     onViewProfileClick: () -> Unit = {},
+    onOpenDeloadPreview: (Long) -> Unit = {},
+    onOpenRecoveryDashboard: () -> Unit = {},
     viewModel: AiChatViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsState()
@@ -77,10 +83,17 @@ fun AiChatScreen(
     var inputText by remember { mutableStateOf("") }
     val isImeVisible = WindowInsets.isImeVisible
 
-    // Scroll to bottom when new messages arrive or keyboard opens
-    LaunchedEffect(state.messages.size, isImeVisible) {
-        if (state.messages.isNotEmpty()) {
-            listState.animateScrollToItem(state.messages.size - 1)
+    LaunchedEffect(state.pendingDeloadPreviewId) {
+        val adjustmentId = state.pendingDeloadPreviewId ?: return@LaunchedEffect
+        viewModel.consumePendingDeloadPreviewId()
+        onOpenDeloadPreview(adjustmentId)
+    }
+
+    // Scroll to bottom when new messages arrive, typing indicator toggles, or keyboard opens
+    LaunchedEffect(state.messages.size, state.isSending, isImeVisible) {
+        val totalItems = state.messages.size + if (state.isSending) 1 else 0
+        if (totalItems > 0) {
+            listState.animateScrollToItem(totalItems - 1)
         }
     }
 
@@ -162,6 +175,7 @@ fun AiChatScreen(
                             tint = PrimaryText
                         )
                     }
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Ink,
@@ -224,6 +238,10 @@ fun AiChatScreen(
                         contentPadding = PaddingValues(vertical = 12.dp),
                         verticalArrangement = Arrangement.spacedBy(14.dp)
                     ) {
+                        val isConsultationBusy = state.isSending ||
+                            state.resolvingPreviewId != null ||
+                            state.submittingRecommendationMessageId != null
+
                         items(
                             items = state.messages,
                             key = { it.id }
@@ -234,6 +252,12 @@ fun AiChatScreen(
                                 selectedRecommendationIds = state.selectedRecommendationIdsByMessage[message.id].orEmpty(),
                                 selectedRecommendationDay = state.selectedRecommendationDayByMessage[message.id],
                                 isSubmittingRecommendation = state.submittingRecommendationMessageId == message.id,
+                                isConsultationBusy = isConsultationBusy,
+                                activeRecommendationKey = if (state.activeRecommendationMessageId == message.id) {
+                                    state.activeRecommendationKey
+                                } else {
+                                    null
+                                },
                                 onViewPrsClick = onViewPrsClick,
                                 onViewPlansClick = onViewPlansClick,
                                 onViewProfileClick = onViewProfileClick,
@@ -248,9 +272,36 @@ fun AiChatScreen(
                                 onPreviewRecommendationSelection = { card ->
                                     viewModel.createPreviewFromRecommendations(message.id, card)
                                 },
-                                onQuickFollowUpPrompt = { prompt ->
-                                    viewModel.sendMessage(prompt)
-                                }
+                                onRecommendMuscle = { muscleGroup, actionKey ->
+                                    viewModel.requestMuscleRecommendations(
+                                        muscleGroup = muscleGroup,
+                                        sourceMessageId = message.id,
+                                        actionKey = actionKey
+                                    )
+                                },
+                                onQuickFollowUpPrompt = { prompt, actionKey ->
+                                    viewModel.sendFollowUpPrompt(
+                                        prompt = prompt,
+                                        sourceMessageId = message.id,
+                                        actionKey = actionKey
+                                    )
+                                },
+                                isRecoveryActionBusy = state.busyRecoveryMessageId == message.id,
+                                recoveryNotice = state.recoveryNoticeByMessageId[message.id],
+                                onCreateDeloadFromCard = { assessmentId, sessionId ->
+                                    viewModel.createDeloadPlanFromRecoveryCard(
+                                        messageId = message.id,
+                                        assessmentId = assessmentId,
+                                        sessionId = sessionId
+                                    )
+                                },
+                                onStartMonitoringFromCard = { days ->
+                                    viewModel.startMonitoringFromRecoveryCard(
+                                        messageId = message.id,
+                                        durationDays = days
+                                    )
+                                },
+                                onOpenRecoveryDashboard = onOpenRecoveryDashboard
                             )
                         }
 
@@ -264,17 +315,20 @@ fun AiChatScreen(
             }
         },
         inputBar = {
+            val isGenerating = state.isSending ||
+                state.resolvingPreviewId != null ||
+                state.submittingRecommendationMessageId != null
             AiChatComposer(
                 prompt = inputText,
                 onPromptChange = { inputText = it },
                 onSend = {
-                    if (inputText.isNotBlank() && !state.isSending && state.resolvingPreviewId == null) {
+                    if (inputText.isNotBlank() && !isGenerating) {
                         val text = inputText
                         inputText = ""
                         viewModel.sendMessage(text)
                     }
                 },
-                isGenerating = state.isSending || state.resolvingPreviewId != null,
+                isGenerating = isGenerating,
                 placeholder = "Message AI Coach...",
                 errorMessage = state.error
             )
@@ -406,6 +460,8 @@ private fun AiChatMessageItem(
     selectedRecommendationIds: Set<Long>,
     selectedRecommendationDay: String?,
     isSubmittingRecommendation: Boolean,
+    isConsultationBusy: Boolean,
+    activeRecommendationKey: String?,
     onViewPrsClick: () -> Unit,
     onViewPlansClick: () -> Unit,
     onViewProfileClick: () -> Unit,
@@ -414,7 +470,13 @@ private fun AiChatMessageItem(
     onToggleRecommendationExercise: (Long) -> Unit,
     onSelectRecommendationDay: (String) -> Unit,
     onPreviewRecommendationSelection: (AiActionCard.ExerciseRecommendations) -> Unit,
-    onQuickFollowUpPrompt: (String) -> Unit
+    onRecommendMuscle: (muscleGroup: String, actionKey: String) -> Unit,
+    onQuickFollowUpPrompt: (prompt: String, actionKey: String) -> Unit,
+    isRecoveryActionBusy: Boolean = false,
+    recoveryNotice: String? = null,
+    onCreateDeloadFromCard: (assessmentId: Long?, sessionId: Long?) -> Unit = { _, _ -> },
+    onStartMonitoringFromCard: (durationDays: Int) -> Unit = {},
+    onOpenRecoveryDashboard: () -> Unit = {}
 ) {
     if (message.isFromUser) {
         AiUserMessageBubble(text = message.content)
@@ -468,6 +530,18 @@ private fun AiChatMessageItem(
                                 onViewPlansClick = onViewPlansClick
                             )
                         }
+                        is AiActionCard.RecoveryCard -> {
+                            RecoveryRecommendationCard(
+                                card = card,
+                                isBusy = isRecoveryActionBusy,
+                                monitoringStartedNotice = recoveryNotice,
+                                onCreateDeloadPlan = {
+                                    onCreateDeloadFromCard(card.assessment.id, card.activeSessionId)
+                                },
+                                onMonitorFirst = onStartMonitoringFromCard,
+                                onOpenRecoveryDashboard = onOpenRecoveryDashboard
+                            )
+                        }
                         is AiActionCard.WorkoutPlanPreviewCancelled -> Unit
                         is AiActionCard.ExerciseRecommendations -> {
                             if (!card.informationalOnly) {
@@ -485,7 +559,12 @@ private fun AiChatMessageItem(
                         is AiActionCard.WorkoutConsultation -> {
                             WorkoutConsultationCard(
                                 card = card,
-                                onAskFollowUp = onQuickFollowUpPrompt
+                                onAskFollowUp = { prompt ->
+                                    onQuickFollowUpPrompt(prompt, "prompt:${prompt.trim()}")
+                                },
+                                isBusy = isConsultationBusy,
+                                activeActionKey = activeRecommendationKey,
+                                onRecommendMuscle = onRecommendMuscle
                             )
                         }
                         is AiActionCard.WorkoutPlanUpdated -> {
@@ -506,6 +585,51 @@ private fun AiChatMessageItem(
                                     Text("View Updated Plan", color = Accent, fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
                                 }
                             }
+                        }
+                    }
+                }
+
+                val hasConsultationCardActions = (message.actionCard as? AiActionCard.WorkoutConsultation)
+                    ?.let { WorkoutConsultationActionHelper.buildRecommendationActions(it).isNotEmpty() }
+                    ?: false
+                val markdownFallbackActions = remember(
+                    message.id,
+                    message.actionCard,
+                    displayMarkdown,
+                    hasConsultationCardActions
+                ) {
+                    val allowMarkdownFallback = message.actionCard == null ||
+                        (message.actionCard is AiActionCard.WorkoutConsultation && !hasConsultationCardActions)
+                    if (allowMarkdownFallback) {
+                        WorkoutConsultationActionHelper.extractMarkdownRecommendationActions(displayMarkdown)
+                    } else {
+                        emptyList()
+                    }
+                }
+                if (markdownFallbackActions.isNotEmpty()) {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        markdownFallbackActions.forEach { action ->
+                            val isActionLoading = isConsultationBusy && (
+                                activeRecommendationKey == action.key ||
+                                    activeRecommendationKey == action.prompt ||
+                                    activeRecommendationKey == action.label
+                                )
+                            ConsultationRecommendationButton(
+                                label = action.label,
+                                loadingLabel = action.targetMuscleGroup?.let {
+                                    "Recommending $it..."
+                                } ?: "Generating recommendations...",
+                                isLoading = isActionLoading,
+                                enabled = !isConsultationBusy,
+                                onClick = {
+                                    val targetMuscle = action.targetMuscleGroup
+                                    if (!targetMuscle.isNullOrBlank()) {
+                                        onRecommendMuscle(targetMuscle, action.key)
+                                    } else {
+                                        onQuickFollowUpPrompt(action.prompt, action.key)
+                                    }
+                                }
+                            )
                         }
                     }
                 }

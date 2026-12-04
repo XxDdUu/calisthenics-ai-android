@@ -25,6 +25,7 @@ import com.calisthenics.ai.domain.usecase.UpdatePlanDayExerciseUseCase
 import com.calisthenics.ai.domain.usecase.UpdatePlanDayExercisesUseCase
 import com.calisthenics.ai.domain.usecase.UpdateWorkoutPlanUseCase
 import com.calisthenics.ai.domain.usecase.UpdateWorkoutPlanDaysUseCase
+import com.calisthenics.ai.ui.components.filterCatalogExercises
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -97,23 +98,13 @@ data class WorkoutPlanDetailsUiState(
         }
 
     val filteredCatalogExercises: List<Exercise>
-        get() = availableExercises.filter { exercise ->
-            val profile = exercise.muscleProfile
-            val matchesQuery = searchQuery.isBlank() ||
-                exercise.name.contains(searchQuery, ignoreCase = true) ||
-                exercise.targetMuscles.contains(searchQuery, ignoreCase = true) ||
-                exercise.secondaryMusclesText.contains(searchQuery, ignoreCase = true) ||
-                profile.allMuscles.any { it.displayName.contains(searchQuery, ignoreCase = true) }
-            val matchesCategory = selectedCategory == null || exercise.category == selectedCategory
-            val matchesMuscle = selectedMuscleFilter == null || selectedMuscleFilter in profile.allMuscles
-            val matchesRegion = selectedRegionFilter == null ||
-                if (profile.primaryMuscles.isNotEmpty()) {
-                    profile.primaryMuscles.any { it.region == selectedRegionFilter }
-                } else {
-                    profile.secondaryMuscles.any { it.region == selectedRegionFilter }
-                }
-            matchesQuery && matchesCategory && matchesMuscle && matchesRegion
-        }
+        get() = filterCatalogExercises(
+            exercises = availableExercises,
+            searchQuery = searchQuery,
+            selectedCategory = selectedCategory,
+            selectedRegionFilter = selectedRegionFilter,
+            selectedMuscleFilter = selectedMuscleFilter
+        )
 
     val parsedStartDate: java.time.LocalDate?
         get() = WorkoutPlanDateFormatter.parseStartDate(startDate ?: plan?.startDate)

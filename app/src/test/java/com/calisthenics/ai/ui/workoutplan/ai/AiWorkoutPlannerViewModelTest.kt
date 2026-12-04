@@ -1,9 +1,12 @@
 package com.calisthenics.ai.ui.workoutplan.ai
 
+import com.calisthenics.ai.data.local.FitnessGoalsSessionStore
 import com.calisthenics.ai.data.network.ConnectivityMonitor
 import com.calisthenics.ai.domain.model.AiWorkoutMetadata
 import com.calisthenics.ai.domain.model.AiWorkoutPlanPreview
 import com.calisthenics.ai.domain.model.AiWorkoutSessionPreview
+import com.calisthenics.ai.domain.model.FitnessGoal
+import com.calisthenics.ai.domain.model.TrainingStyle
 import com.calisthenics.ai.domain.model.UserWorkoutPlan
 import com.calisthenics.ai.domain.model.WorkoutDayOfWeek
 import com.calisthenics.ai.domain.model.WorkoutSplitType
@@ -126,7 +129,7 @@ class AiWorkoutPlannerViewModelTest {
     fun generatePlan_duplicateClicksAndRecomposeInitialize_doNotDuplicateRequestsOrWipePreview() = runTest {
         val gate = CompletableDeferred<Result<AiWorkoutPlanPreview>>()
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } coAnswers { gate.await() }
 
         viewModel.initialize(clientId = null, clientName = null)
@@ -143,7 +146,7 @@ class AiWorkoutPlannerViewModelTest {
         gate.complete(Result.success(samplePreview))
         advanceUntilIdle()
 
-        coVerify(exactly = 1) { generateUseCase(any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { generateUseCase(any(), any(), any(), any(), any(), any(), any(), any()) }
         assertEquals(PlannerStep.PREVIEW, viewModel.uiState.value.step)
         assertNotNull(viewModel.uiState.value.pendingIdempotencyKey)
     }
@@ -151,7 +154,7 @@ class AiWorkoutPlannerViewModelTest {
     @Test
     fun generatePlan_success_movesToPreviewStep() = runTest {
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } returns Result.success(samplePreview)
 
         viewModel.onPromptChange("Create a 6-day planche routine")
@@ -168,7 +171,7 @@ class AiWorkoutPlannerViewModelTest {
     @Test
     fun modifyPlan_success_updatesPlanPreview() = runTest {
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } returns Result.success(samplePreview)
 
         val updatedPreview = samplePreview.copy(planName = "Modified 6-Day Planche Routine")
@@ -196,7 +199,7 @@ class AiWorkoutPlannerViewModelTest {
             metadata = samplePreview.metadata.copy(hasConflicts = false, existingActivePlanName = null)
         )
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } returns Result.success(stalePreviewNoConflict)
         coEvery { getWorkoutPlansUseCase.getLatestActivePlan(null) } returns Result.success(
             UserWorkoutPlan(id = 77L, name = "Newly Activated Plan", splitType = WorkoutSplitType.UPPER_LOWER, isActive = true)
@@ -218,7 +221,7 @@ class AiWorkoutPlannerViewModelTest {
     @Test
     fun confirmConflictAndCommit_passesExpectedPlanIdAndMovesToSuccess() = runTest {
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } returns Result.success(samplePreview)
 
         val savedPlan = UserWorkoutPlan(
@@ -259,7 +262,7 @@ class AiWorkoutPlannerViewModelTest {
     @Test
     fun commitWithoutReplacing_savesPlanAsInactiveKeepingCurrentActivePlan() = runTest {
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } returns Result.success(samplePreview)
 
         val savedDraft = UserWorkoutPlan(
@@ -298,7 +301,7 @@ class AiWorkoutPlannerViewModelTest {
             metadata = samplePreview.metadata.copy(hasConflicts = false, existingActivePlanName = null)
         )
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } returns Result.success(noConflictPreview)
 
         // Initially no active plan, then another device activates plan 88 before commit executes
@@ -350,7 +353,7 @@ class AiWorkoutPlannerViewModelTest {
     @Test
     fun generatePlan_recordsChatMessagesAndSetsCompletedStatus() = runTest {
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } returns Result.success(samplePreview)
 
         viewModel.onPromptChange("Build upper body strength")
@@ -370,7 +373,7 @@ class AiWorkoutPlannerViewModelTest {
     fun cancelGeneration_setsCancelledStatusAndResetsGenerating() = runTest {
         val gate = CompletableDeferred<Result<AiWorkoutPlanPreview>>()
         coEvery {
-            generateUseCase(any(), any(), any(), any(), any(), any())
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
         } coAnswers { gate.await() }
 
         viewModel.onPromptChange("Build core strength")
@@ -383,5 +386,46 @@ class AiWorkoutPlannerViewModelTest {
         assertFalse(state.isGenerating)
         assertEquals(GenerationStatus.CANCELLED, state.generationStatus)
         assertEquals(PlannerStep.INPUT, state.step)
+    }
+
+    @Test
+    fun generatePlan_withSessionFitnessGoals_passesStructuredGoalsToUseCase() = runTest {
+        val goalsStore = FitnessGoalsSessionStore().apply {
+            publish(
+                userId = 99L,
+                goals = listOf(FitnessGoal.DEVELOP_GLUTES_LOWER_BODY, FitnessGoal.IMPROVE_FLEXIBILITY),
+                isOnboardingCompleted = true,
+                trainingStyle = TrainingStyle.GYM
+            )
+        }
+        val goalAwareVm = AiWorkoutPlannerViewModel(
+            generateAiWorkoutPlanUseCase = generateUseCase,
+            modifyAiWorkoutPlanUseCase = modifyUseCase,
+            commitAiWorkoutPlanUseCase = commitUseCase,
+            getWorkoutPlansUseCase = getWorkoutPlansUseCase,
+            connectivityMonitor = connectivityMonitor,
+            fitnessGoalsSessionStore = goalsStore
+        )
+        coEvery {
+            generateUseCase(any(), any(), any(), any(), any(), any(), any(), any())
+        } returns Result.success(samplePreview)
+
+        goalAwareVm.initialize(clientId = null, clientName = null)
+        goalAwareVm.onPromptChange("Build a balanced lower body & mobility program")
+        goalAwareVm.generatePlan()
+        advanceUntilIdle()
+
+        coVerify(exactly = 1) {
+            generateUseCase(
+                prompt = any(),
+                clientId = null,
+                fitnessLevel = "INTERMEDIATE",
+                preferredSplit = any(),
+                startDate = any(),
+                durationWeeks = 4,
+                fitnessGoals = listOf("DEVELOP_GLUTES_LOWER_BODY", "IMPROVE_FLEXIBILITY"),
+                trainingStyle = "GYM"
+            )
+        }
     }
 }

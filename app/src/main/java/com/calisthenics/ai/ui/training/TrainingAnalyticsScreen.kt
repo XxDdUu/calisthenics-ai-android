@@ -27,6 +27,7 @@ import com.calisthenics.ai.ui.components.DarkCard
 import com.calisthenics.ai.ui.components.EmptyState
 import com.calisthenics.ai.ui.components.PillBadge
 import com.calisthenics.ai.ui.components.StatCard
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.pr.SharePrBottomSheet
 import com.calisthenics.ai.ui.theme.*
 
@@ -75,6 +76,7 @@ fun TrainingAnalyticsScreen(
                     IconButton(onClick = { viewModel.loadAll() }) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.common_refresh), tint = PrimaryText)
                     }
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
             )

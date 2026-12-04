@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Menu
 import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material3.Icon
@@ -20,12 +21,14 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.calisthenics.ai.R
 import com.calisthenics.ai.ui.theme.Accent
 import com.calisthenics.ai.ui.theme.Border
 import com.calisthenics.ai.ui.theme.Elevated
@@ -41,6 +44,8 @@ fun HomeTopBarActions(
     avatarUrl: String? = null,
     onNotificationsClick: () -> Unit,
     onProfileClick: () -> Unit,
+    onMenuClick: (() -> Unit)? = null,
+    isMenuOpen: Boolean = false,
     modifier: Modifier = Modifier
 ) {
     Row(
@@ -56,6 +61,46 @@ fun HomeTopBarActions(
         ProfileCircleActionButton(
             avatarUrl = avatarUrl,
             onClick = onProfileClick
+        )
+        if (onMenuClick != null) {
+            HomeMenuActionButton(
+                isOpen = isMenuOpen,
+                onClick = onMenuClick
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeMenuActionButton(
+    isOpen: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val description = if (isOpen) {
+        stringResource(R.string.close_navigation_menu)
+    } else {
+        stringResource(R.string.open_navigation_menu)
+    }
+    Box(
+        modifier = modifier
+            .size(44.dp)
+            .clip(CircleShape)
+            .background(Elevated)
+            .border(
+                width = 1.dp,
+                color = if (isOpen) Accent.copy(alpha = 0.55f) else Border,
+                shape = CircleShape
+            )
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics { contentDescription = description },
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(
+            imageVector = Icons.Default.Menu,
+            contentDescription = null,
+            tint = if (isOpen) Accent else PrimaryText,
+            modifier = Modifier.size(21.dp)
         )
     }
 }

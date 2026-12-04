@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import com.calisthenics.ai.domain.model.AiActionCard
 import com.calisthenics.ai.domain.model.AiConversationDetail
 import com.calisthenics.ai.domain.model.AiConversationSummary
+import com.calisthenics.ai.domain.model.AiExerciseRecommendation
 import com.calisthenics.ai.domain.model.AiMessage
 import com.calisthenics.ai.domain.model.ClientProfile
 import com.calisthenics.ai.domain.model.ExercisePrescriptionValues
@@ -24,6 +25,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -734,20 +736,336 @@ class AiChatViewModelTest {
         assertNull(vm.uiState.value.submittingRecommendationMessageId)
         assertTrue(vm.uiState.value.messages.last().actionCard is AiActionCard.WorkoutPlanChangePreviewCard)
     }
+
+    @Test
+    fun `requestMuscleRecommendations sets loading state suppresses duplicate clicks and preserves history`() = runTest {
+        val auditCard = AiActionCard.WorkoutConsultation(
+            focusArea = "Routine Balance Audit",
+            balanceScore = 54,
+            undertrainedMuscles = listOf("Hamstrings", "Glutes"),
+            suggestedActionPrompt = "Recommend exercises for Hamstrings and Glutes"
+        )
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Routine Audit",
+            messages = listOf(
+                AiMessage(
+                    id = 100L,
+                    conversationId = 10L,
+                    role = "user",
+                    content = "📊 Is my current workout routine balanced?",
+                    intent = "GENERAL_CHAT",
+                    metadata = null,
+                    createdAt = null
+                ),
+                AiMessage(
+                    id = 500L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "Your routine is unbalanced.",
+                    intent = "WORKOUT_CONSULTATION",
+                    metadata = null,
+                    actionCard = auditCard,
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+        fakeRepository.conversations.add(
+            AiConversationSummary(10L, "Routine Audit", "Unbalanced", "assistant", null, null, 2)
+        )
+
+        val deferredReply = CompletableDeferred<Result<AiMessage>>()
+        fakeRepository.deferredSendMessageResult = deferredReply
+
+        val vm = createViewModel(conversationId = 10L)
+        advanceUntilIdle()
+
+        vm.requestMuscleRecommendations(muscleGroup = "Hamstrings", sourceMessageId = 500L)
+        runCurrent()
+
+        assertTrue(vm.uiState.value.isSending)
+        assertEquals(500L, vm.uiState.value.activeRecommendationMessageId)
+        assertEquals("muscle:hamstrings", vm.uiState.value.activeRecommendationKey)
+        assertEquals(3, vm.uiState.value.messages.size)
+        assertEquals(1, fakeRepository.sentMessages.size)
+        assertEquals(
+            "Recommend exercise for Hamstrings for my current routine",
+            fakeRepository.sentMessages[0].second
+        )
+
+        // Duplicate clicks and concurrent prompts must be ignored while request is in flight
+        vm.requestMuscleRecommendations(muscleGroup = "Hamstrings", sourceMessageId = 500L)
+        vm.requestMuscleRecommendations(muscleGroup = "Glutes", sourceMessageId = 500L)
+        vm.sendMessage("Follow up while busy")
+        runCurrent()
+
+        assertEquals(1, fakeRepository.sentMessages.size)
+        assertEquals(3, vm.uiState.value.messages.size)
+
+        deferredReply.complete(
+            Result.success(
+                AiMessage(
+                    id = 501L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "Targeted Hamstrings exercises added for your routine.",
+                    intent = "EXERCISE_RECOMMENDATION",
+                    metadata = null,
+                    actionCard = AiActionCard.ExerciseRecommendations(
+                        focusLabel = "Hamstrings",
+                        informationalOnly = false
+                    ),
+                    createdAt = null
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isSending)
+        assertNull(vm.uiState.value.activeRecommendationMessageId)
+        assertNull(vm.uiState.value.activeRecommendationKey)
+        assertNull(vm.uiState.value.error)
+        assertEquals(4, vm.uiState.value.messages.size)
+        assertEquals(100L, vm.uiState.value.messages[0].id)
+        assertEquals(500L, vm.uiState.value.messages[1].id)
+        assertEquals(
+            "Recommend exercise for Hamstrings for my current routine",
+            vm.uiState.value.messages[2].content
+        )
+        assertEquals(501L, vm.uiState.value.messages[3].id)
+        assertEquals(4, vm.uiState.value.messages.map { it.id }.distinct().size)
+    }
+
+    @Test
+    fun `requestMuscleRecommendations supports sequential clicks for different muscles keeping full history`() = runTest {
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Routine Audit",
+            messages = listOf(
+                AiMessage(
+                    id = 100L,
+                    conversationId = 10L,
+                    role = "user",
+                    content = "📊 Is my current workout routine balanced?",
+                    intent = "GENERAL_CHAT",
+                    metadata = null,
+                    createdAt = null
+                ),
+                AiMessage(
+                    id = 500L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "Your routine is unbalanced.",
+                    intent = "WORKOUT_CONSULTATION",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutConsultation(
+                        undertrainedMuscles = listOf("Hamstrings", "Rear Deltoids")
+                    ),
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+        fakeRepository.nextSendMessageResults.addAll(
+            listOf(
+                Result.success(
+                    AiMessage(
+                        id = 502L,
+                        conversationId = 10L,
+                        role = "assistant",
+                        content = "Hamstrings recommendations",
+                        intent = "EXERCISE_RECOMMENDATION",
+                        metadata = null,
+                        createdAt = null
+                    )
+                ),
+                Result.success(
+                    AiMessage(
+                        id = 504L,
+                        conversationId = 10L,
+                        role = "assistant",
+                        content = "Rear Deltoids recommendations",
+                        intent = "EXERCISE_RECOMMENDATION",
+                        metadata = null,
+                        createdAt = null
+                    )
+                )
+            )
+        )
+
+        val vm = createViewModel(conversationId = 10L)
+        advanceUntilIdle()
+
+        vm.requestMuscleRecommendations("Hamstrings", sourceMessageId = 500L)
+        advanceUntilIdle()
+
+        vm.requestMuscleRecommendations("Rear Deltoids", sourceMessageId = 500L)
+        advanceUntilIdle()
+
+        assertEquals(
+            listOf(
+                "Recommend exercise for Hamstrings for my current routine",
+                "Recommend exercise for Rear Deltoids for my current routine"
+            ),
+            fakeRepository.sentMessages.map { it.second }
+        )
+        assertEquals(6, vm.uiState.value.messages.size)
+        assertEquals(6, vm.uiState.value.messages.map { it.id }.distinct().size)
+        assertEquals(502L, vm.uiState.value.messages[3].id)
+        assertEquals(504L, vm.uiState.value.messages[5].id)
+    }
+
+    @Test
+    fun `requestMuscleRecommendations failure rolls back unsent bubble clears loading and allows retry`() = runTest {
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Routine Audit",
+            messages = listOf(
+                AiMessage(
+                    id = 100L,
+                    conversationId = 10L,
+                    role = "user",
+                    content = "📊 Is my current workout routine balanced?",
+                    intent = "GENERAL_CHAT",
+                    metadata = null,
+                    createdAt = null
+                ),
+                AiMessage(
+                    id = 500L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "Your routine is unbalanced.",
+                    intent = "WORKOUT_CONSULTATION",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutConsultation(
+                        undertrainedMuscles = listOf("Glutes")
+                    ),
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+        fakeRepository.nextSendMessageResults.addAll(
+            listOf(
+                Result.failure(IllegalStateException("Network timeout")),
+                Result.success(
+                    AiMessage(
+                        id = 600L,
+                        conversationId = 10L,
+                        role = "assistant",
+                        content = "Glutes recommendations",
+                        intent = "EXERCISE_RECOMMENDATION",
+                        metadata = null,
+                        createdAt = null
+                    )
+                )
+            )
+        )
+
+        val vm = createViewModel(conversationId = 10L)
+        advanceUntilIdle()
+
+        vm.requestMuscleRecommendations("Glutes", sourceMessageId = 500L)
+        advanceUntilIdle()
+
+        assertFalse(vm.uiState.value.isSending)
+        assertNull(vm.uiState.value.activeRecommendationMessageId)
+        assertNull(vm.uiState.value.activeRecommendationKey)
+        assertEquals("Network timeout", vm.uiState.value.error)
+        assertEquals(2, vm.uiState.value.messages.size)
+
+        vm.requestMuscleRecommendations("Glutes", sourceMessageId = 500L)
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.error)
+        assertEquals(4, vm.uiState.value.messages.size)
+        assertEquals(2, fakeRepository.sentMessages.size)
+        assertEquals(600L, vm.uiState.value.messages.last().id)
+    }
+
+    @Test
+    fun `sendMessage is ignored while recommendation preview submission is in flight`() = runTest {
+        val recsCard = AiActionCard.ExerciseRecommendations(
+            focusLabel = "Hamstrings",
+            suggestedDayOfWeek = "WEDNESDAY",
+            recommendations = listOf(
+                AiExerciseRecommendation(exerciseId = 42L, name = "Nordic Hamstring Curl")
+            )
+        )
+        fakeRepository.conversationDetails[10L] = AiConversationDetail(
+            id = 10L,
+            title = "Recs",
+            messages = listOf(
+                AiMessage(
+                    id = 500L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "Pick exercises",
+                    intent = "EXERCISE_RECOMMENDATION",
+                    metadata = null,
+                    actionCard = recsCard,
+                    createdAt = null
+                )
+            ),
+            createdAt = null,
+            updatedAt = null
+        )
+        val deferredPreview = CompletableDeferred<Result<AiMessage>>()
+        fakeRepository.deferredRecommendationPreviewResult = deferredPreview
+
+        val vm = createViewModel(conversationId = 10L)
+        advanceUntilIdle()
+
+        vm.toggleRecommendationSelection(500L, 42L)
+        vm.selectRecommendationWeekday(500L, "WEDNESDAY")
+        vm.createPreviewFromRecommendations(500L, recsCard)
+        runCurrent()
+
+        assertEquals(500L, vm.uiState.value.submittingRecommendationMessageId)
+        vm.sendMessage("Should be blocked while previewing")
+        runCurrent()
+        assertTrue(fakeRepository.sentMessages.isEmpty())
+
+        deferredPreview.complete(
+            Result.success(
+                AiMessage(
+                    id = 501L,
+                    conversationId = 10L,
+                    role = "assistant",
+                    content = "### Preview",
+                    intent = "WORKOUT_PLAN_PREVIEW",
+                    metadata = null,
+                    actionCard = AiActionCard.WorkoutPlanChangePreviewCard(samplePreview(previewId = "prev-rec-2")),
+                    createdAt = null
+                )
+            )
+        )
+        advanceUntilIdle()
+
+        assertNull(vm.uiState.value.submittingRecommendationMessageId)
+    }
 }
 
 private class FakeAiChatRepository : AiChatRepository {
     val conversations = mutableListOf<AiConversationSummary>()
     val conversationDetails = mutableMapOf<Long, AiConversationDetail>()
     val deletedConversationIds = mutableListOf<Long>()
+    val sentMessages = mutableListOf<Triple<Long, String, String?>>()
     val confirmCalls = mutableListOf<Pair<Long, String>>()
     val cancelCalls = mutableListOf<Pair<Long, String>>()
     val recommendationPreviewCalls = mutableListOf<Triple<Long, List<Long>, String>>()
     var nextSendMessageResult: Result<AiMessage>? = null
+    val nextSendMessageResults = mutableListOf<Result<AiMessage>>()
+    var deferredSendMessageResult: CompletableDeferred<Result<AiMessage>>? = null
     var nextConfirmResult: Result<WorkoutPlanChangePreviewActionResult>? = null
     var deferredConfirmResult: CompletableDeferred<Result<WorkoutPlanChangePreviewActionResult>>? = null
     var nextCancelResult: Result<WorkoutPlanChangePreviewActionResult>? = null
     var nextRecommendationPreviewResult: Result<AiMessage>? = null
+    var deferredRecommendationPreviewResult: CompletableDeferred<Result<AiMessage>>? = null
 
     override suspend fun getConversations(): Result<List<AiConversationSummary>> {
         return Result.success(conversations)
@@ -794,6 +1112,11 @@ private class FakeAiChatRepository : AiChatRepository {
         message: String,
         timezone: String?
     ): Result<AiMessage> {
+        sentMessages.add(Triple(conversationId, message, timezone))
+        deferredSendMessageResult?.let { return it.await() }
+        if (nextSendMessageResults.isNotEmpty()) {
+            return nextSendMessageResults.removeAt(0)
+        }
         return nextSendMessageResult ?: Result.success(
             AiMessage(
                 id = 1000L,
@@ -834,6 +1157,7 @@ private class FakeAiChatRepository : AiChatRepository {
         dayOfWeek: String
     ): Result<AiMessage> {
         recommendationPreviewCalls.add(Triple(conversationId, exerciseIds, dayOfWeek))
+        deferredRecommendationPreviewResult?.let { return it.await() }
         return nextRecommendationPreviewResult ?: Result.failure(IllegalStateException("No rec preview stub set"))
     }
 }

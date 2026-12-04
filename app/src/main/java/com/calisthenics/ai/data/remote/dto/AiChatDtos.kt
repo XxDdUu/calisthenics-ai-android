@@ -33,7 +33,8 @@ data class AiMessageDto(
 data class SendAiMessageRequestDto(
     @SerializedName("message") val message: String,
     @SerializedName("timezone") val timezone: String? = null,
-    @SerializedName("selectedDayOfWeek") val selectedDayOfWeek: String? = null
+    @SerializedName("selectedDayOfWeek") val selectedDayOfWeek: String? = null,
+    @SerializedName("exerciseId") val exerciseId: Long? = null
 )
 
 data class CreateAiConversationRequestDto(

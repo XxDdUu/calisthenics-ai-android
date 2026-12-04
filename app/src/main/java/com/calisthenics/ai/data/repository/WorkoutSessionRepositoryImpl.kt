@@ -22,8 +22,11 @@ import com.calisthenics.ai.domain.repository.WorkoutSessionRepository
 import com.google.gson.Gson
 import com.google.gson.reflect.TypeToken
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import retrofit2.HttpException
 import java.time.LocalDate
@@ -91,12 +94,21 @@ class WorkoutSessionRepositoryImpl @Inject constructor(
         val today = LocalDate.now()
         val ownerUserId = currentUserId()
         try {
-            api.getActiveWorkoutSessions(today.toString())
+            val remoteSessions = api.getActiveWorkoutSessions(today.toString())
                 .map { mergeAndSync(it.toDomain()) }
                 .filter {
                     it.effectiveClassification(today) ==
                         com.calisthenics.ai.domain.model.WorkoutSessionClassification.UNFINISHED
                 }
+            if (ownerUserId != null) {
+                val liveIds = remoteSessions.map { it.id }.toSet()
+                workoutSessionDao.getActiveSessionsForUser(ownerUserId).forEach { entity ->
+                    if (entity.sessionId !in liveIds && !hasPending(ownerUserId, entity.sessionId)) {
+                        workoutSessionDao.deleteActiveSession(ownerUserId, entity.sessionId)
+                    }
+                }
+            }
+            remoteSessions
         } catch (e: Exception) {
             if (ownerUserId != null) {
                 val cachedEntities = workoutSessionDao.getActiveSessionsForUser(ownerUserId)
@@ -284,17 +296,24 @@ class WorkoutSessionRepositoryImpl @Inject constructor(
         }
     }
 
+    @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeActiveSessions(): Flow<List<WorkoutSession>> {
-        val ownerUserId = currentUserId() ?: return emptyFlow()
-        return workoutSessionDao.observeActiveSessionsForUser(ownerUserId).map { entities ->
-            val today = LocalDate.now()
-            entities.mapNotNull { entity ->
-                runCatching { gson.fromJson(entity.sessionJson, WorkoutSession::class.java) }.getOrNull()
-            }.filter {
-                it.effectiveClassification(today) ==
-                    com.calisthenics.ai.domain.model.WorkoutSessionClassification.UNFINISHED
+        return tokenManager.sessionState
+            .distinctUntilChangedBy { it.activeUserId?.takeIf { id -> id > 0L } ?: tokenManager.getUserId()?.takeIf { id -> id > 0L } }
+            .flatMapLatest { session ->
+                val ownerUserId = session.activeUserId?.takeIf { it > 0L }
+                    ?: tokenManager.getUserId()?.takeIf { it > 0L }
+                    ?: return@flatMapLatest emptyFlow()
+                workoutSessionDao.observeActiveSessionsForUser(ownerUserId).map { entities ->
+                    val today = LocalDate.now()
+                    entities.mapNotNull { entity ->
+                        runCatching { gson.fromJson(entity.sessionJson, WorkoutSession::class.java) }.getOrNull()
+                    }.filter {
+                        it.effectiveClassification(today) ==
+                            com.calisthenics.ai.domain.model.WorkoutSessionClassification.UNFINISHED
+                    }
+                }
             }
-        }
     }
 
     override fun hasPendingChanges(sessionId: Long): Boolean {

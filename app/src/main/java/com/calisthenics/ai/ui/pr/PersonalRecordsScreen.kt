@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
@@ -20,7 +21,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -29,11 +32,12 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.calisthenics.ai.data.remote.dto.PersonalRecordDto
-import com.calisthenics.ai.domain.model.Exercise
 import com.calisthenics.ai.ui.components.DarkCard
 import com.calisthenics.ai.ui.components.EmptyState
+import com.calisthenics.ai.ui.components.ExerciseSearchBottomSheet
 import com.calisthenics.ai.ui.components.InteractiveProgressChart
 import com.calisthenics.ai.ui.components.PillBadge
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.*
 import java.time.LocalDate
 
@@ -86,6 +90,7 @@ fun PersonalRecordsScreen(
                     IconButton(onClick = { viewModel.loadData() }) {
                         Icon(Icons.Default.Refresh, contentDescription = stringResource(R.string.common_refresh), tint = PrimaryText)
                     }
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
             )
@@ -219,15 +224,56 @@ fun PersonalRecordsScreen(
 
     // Add / Edit PR Dialog Form
     if (state.isFormOpen) {
+        var selectedExerciseId by remember(state.editingPr?.id) {
+            mutableStateOf(state.editingPr?.exerciseId)
+        }
+        var exerciseNameInput by remember(state.editingPr?.id) {
+            mutableStateOf(state.editingPr?.exerciseName ?: "")
+        }
+        var isExerciseSearchOpen by remember(state.editingPr?.id) {
+            mutableStateOf(false)
+        }
+
         PrFormDialog(
             editingPr = state.editingPr,
-            exercises = state.exercises,
+            selectedExerciseId = selectedExerciseId,
+            exerciseNameInput = exerciseNameInput,
+            onOpenExerciseSearch = {
+                if (state.exercises.isEmpty() && !state.isLoadingExercises) {
+                    viewModel.retryLoadExercises()
+                }
+                isExerciseSearchOpen = true
+            },
             isSaving = state.isSaving,
-            onDismiss = { viewModel.closeForm() },
+            onDismiss = {
+                isExerciseSearchOpen = false
+                viewModel.closeForm()
+            },
             onSave = { exId, exName, type, value, unit, date, notes ->
                 viewModel.savePr(exId, exName, type, value, unit, date, notes)
             }
         )
+
+        if (isExerciseSearchOpen) {
+            ExerciseSearchBottomSheet(
+                exercises = state.exercises,
+                isLoading = state.isLoadingExercises,
+                selectedExerciseId = selectedExerciseId,
+                errorMessage = state.exercisesError,
+                onRetry = { viewModel.retryLoadExercises() },
+                onSelectExercise = { exercise ->
+                    selectedExerciseId = exercise.id
+                    exerciseNameInput = exercise.name
+                    isExerciseSearchOpen = false
+                },
+                onUseCustomName = { customName ->
+                    selectedExerciseId = state.exercises.find { it.name.equals(customName, ignoreCase = true) }?.id
+                    exerciseNameInput = customName
+                    isExerciseSearchOpen = false
+                },
+                onDismiss = { isExerciseSearchOpen = false }
+            )
+        }
     }
 
     // Delete Confirmation Dialog
@@ -392,17 +438,16 @@ private fun PrCard(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 private fun PrFormDialog(
     editingPr: PersonalRecordDto?,
-    exercises: List<Exercise>,
+    selectedExerciseId: Long?,
+    exerciseNameInput: String,
+    onOpenExerciseSearch: () -> Unit,
     isSaving: Boolean,
     onDismiss: () -> Unit,
     onSave: (Long?, String, String, Double, String, String, String?) -> Unit
 ) {
-    var selectedExerciseId by remember { mutableStateOf(editingPr?.exerciseId) }
-    var exerciseNameInput by remember { mutableStateOf(editingPr?.exerciseName ?: "") }
     var selectedPrType by remember {
         mutableStateOf(editingPr?.recordType?.ifBlank { "MAX_WEIGHT" } ?: "MAX_WEIGHT")
     }
@@ -417,7 +462,6 @@ private fun PrFormDialog(
         mutableStateOf(editingPr?.achievedAt?.take(10) ?: LocalDate.now().toString())
     }
     var notesInput by remember { mutableStateOf(editingPr?.notes ?: "") }
-    var exerciseDropdownExpanded by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onDismiss) {
         Card(
@@ -430,7 +474,8 @@ private fun PrFormDialog(
             Column(
                 modifier = Modifier
                     .padding(20.dp)
-                    .fillMaxWidth(),
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(14.dp)
             ) {
                 Text(
@@ -440,44 +485,37 @@ private fun PrFormDialog(
                     color = PrimaryText
                 )
 
-                // Exercise selection / entry
+                // Exercise selection via shared Exercise Search component
                 Column {
                     Text(stringResource(R.string.exercise), fontSize = 12.sp, color = SecondaryText, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.height(4.dp))
-                    ExposedDropdownMenuBox(
-                        expanded = exerciseDropdownExpanded,
-                        onExpandedChange = { exerciseDropdownExpanded = !exerciseDropdownExpanded }
-                    ) {
+                    Box(modifier = Modifier.fillMaxWidth()) {
                         OutlinedTextField(
                             value = exerciseNameInput,
-                            onValueChange = {
-                                exerciseNameInput = it
-                                selectedExerciseId = exercises.find { ex -> ex.name.equals(it, ignoreCase = true) }?.id
+                            onValueChange = {},
+                            readOnly = true,
+                            modifier = Modifier.fillMaxWidth(),
+                            placeholder = { Text(stringResource(R.string.loc_search_exercises_ellipsis), color = SecondaryText) },
+                            trailingIcon = {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = stringResource(R.string.loc_search_exercises),
+                                    tint = SecondaryText
+                                )
                             },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .menuAnchor(),
-                            placeholder = { Text(stringResource(R.string.choose_or_type_exercise), color = SecondaryText) },
-                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = exerciseDropdownExpanded) },
-                            singleLine = true
+                            singleLine = true,
+                            shape = RoundedCornerShape(12.dp)
                         )
-                        if (exercises.isNotEmpty()) {
-                            ExposedDropdownMenu(
-                                expanded = exerciseDropdownExpanded,
-                                onDismissRequest = { exerciseDropdownExpanded = false }
-                            ) {
-                                exercises.forEach { ex ->
-                                    DropdownMenuItem(
-                                        text = { Text(ex.name) },
-                                        onClick = {
-                                            selectedExerciseId = ex.id
-                                            exerciseNameInput = ex.name
-                                            exerciseDropdownExpanded = false
-                                        }
-                                    )
-                                }
-                            }
-                        }
+                        Box(
+                            modifier = Modifier
+                                .matchParentSize()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable(
+                                    enabled = !isSaving,
+                                    role = Role.Button,
+                                    onClick = onOpenExerciseSearch
+                                )
+                        )
                     }
                 }
 

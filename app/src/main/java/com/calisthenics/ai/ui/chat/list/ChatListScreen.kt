@@ -29,6 +29,7 @@ import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.AlertDialog
 import com.calisthenics.ai.ui.navigation.FloatingBottomBarDefaults
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.CircularProgressIndicator
@@ -131,6 +132,7 @@ fun ChatListScreen(
                                 tint = MaterialTheme.colorScheme.onSurface
                             )
                         }
+                        SidebarMenuIconButton(tint = MaterialTheme.colorScheme.onSurface)
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(

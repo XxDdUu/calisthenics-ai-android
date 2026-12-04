@@ -4,4 +4,7 @@
     <string name="end_relationship_dialog_title">Hủy quan hệ Huấn luyện viên – Học viên?</string>
     <string name="end_relationship_dialog_message">Bạn có chắc chắn muốn kết thúc mối quan hệ huấn luyện này? Kết nối sẽ bị hủy và cả hai người dùng sẽ cần thiết lập một mối quan hệ mới để tiếp tục làm việc cùng nhau.</string>
     <string name="cancel">Hủy</string>
+    <string name="nav_recovery">Phục hồi &amp; Deload</string>
+    <string name="recovery_checkin_title">Kiểm tra phục hồi hằng ngày</string>
+    <string name="recovery_deload_preview_title">Xem trước kế hoạch Deload</string>
 </resources>

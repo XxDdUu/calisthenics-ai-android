@@ -63,6 +63,7 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.calisthenics.ai.domain.model.LiveSessionRecord
 import com.calisthenics.ai.domain.model.WorkoutSession
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.domain.model.WorkoutSessionClassification
 import com.calisthenics.ai.ui.components.EmptyState
 import com.calisthenics.ai.ui.components.PillBadge
@@ -94,6 +95,9 @@ fun WorkoutHistoryScreen(
                 title = { Text(stringResource(R.string.workout_history)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, "Back") }
+                },
+                actions = {
+                    SidebarMenuIconButton(tint = MaterialTheme.colorScheme.onBackground)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background)
             )

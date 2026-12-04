@@ -15,6 +15,7 @@ import com.calisthenics.ai.ui.components.LoadingView
 import com.calisthenics.ai.ui.components.anatomy.ExerciseMuscleTargetSection
 import com.calisthenics.ai.ui.components.anatomy.rememberMuscleAnatomyPalette
 import com.calisthenics.ai.ui.navigation.FloatingBottomBarDefaults
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.LocalAppColors
 
 import androidx.compose.animation.AnimatedVisibility
@@ -165,6 +166,7 @@ fun ExerciseSelectionScreen(
                             tint = MaterialTheme.colorScheme.onBackground
                         )
                     }
+                    SidebarMenuIconButton(tint = MaterialTheme.colorScheme.onBackground)
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background,

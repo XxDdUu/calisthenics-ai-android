@@ -10,6 +10,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
@@ -57,7 +58,7 @@ class WorkoutExperiencePreferences @Inject constructor(
         context.workoutExperienceDataStore.data.map { preferences ->
             preferences[key] ?: preferences[legacyBubbleKey] ?: true
         }
-    }
+    }.distinctUntilChanged()
 
     val setLoggingMode: Flow<SetLoggingMode> = tokenManager.sessionState.flatMapLatest { session ->
         val userId = session.activeUserId?.takeIf { it > 0L }
@@ -68,7 +69,7 @@ class WorkoutExperiencePreferences @Inject constructor(
             runCatching { SetLoggingMode.valueOf(raw ?: SetLoggingMode.STEP_BY_STEP.name) }
                 .getOrDefault(SetLoggingMode.STEP_BY_STEP)
         }
-    }
+    }.distinctUntilChanged()
 
     suspend fun setUnfinishedWorkoutBubbleEnabled(enabled: Boolean) {
         val userId = tokenManager.currentSessionSnapshot().activeUserId?.takeIf { it > 0L }

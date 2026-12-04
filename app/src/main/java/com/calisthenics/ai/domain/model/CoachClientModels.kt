@@ -49,7 +49,8 @@ data class ClientProfile(
     val heightCm: Double? = null,
     val weightKg: Double? = null,
     val connectedCoach: ConnectedCoachSummary? = null,
-    val gender: Gender? = null
+    val gender: Gender? = null,
+    val trainingStyle: TrainingStyle? = null
 )
 
 data class ConnectedCoachSummary(

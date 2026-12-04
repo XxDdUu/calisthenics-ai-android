@@ -32,14 +32,24 @@ class UnfinishedWorkoutBubbleCoordinator @Inject constructor(
     private val _state = MutableStateFlow(UnfinishedWorkoutBubbleState())
     val state: StateFlow<UnfinishedWorkoutBubbleState> = _state.asStateFlow()
 
-    private var lastDismissedSessionId: Long? = null
+    private val stateLock = Any()
+    private val dismissedSessionIds = mutableSetOf<Long>()
+    private var knownUnfinishedSessionIds: Set<Long> = emptySet()
+    private var lastPreferenceEnabled: Boolean? = null
     private var pollingJob: Job? = null
 
     private val sessionGuard = AccountSessionGuard(
         parentScope = scope,
         sessionManager = accountSessionManager,
         onSessionCleared = {
-            _state.value = UnfinishedWorkoutBubbleState(isEnabled = false)
+            synchronized(stateLock) {
+                dismissedSessionIds.clear()
+                knownUnfinishedSessionIds = emptySet()
+            }
+            _state.value = UnfinishedWorkoutBubbleState(isEnabled = _state.value.isEnabled)
+        },
+        onSessionActive = {
+            refresh()
         }
     )
 
@@ -53,14 +63,18 @@ class UnfinishedWorkoutBubbleCoordinator @Inject constructor(
     private fun observePreferences() {
         scope.launch {
             workoutExperiencePreferences.unfinishedWorkoutBubbleEnabled.collect { enabled ->
+                val wasExplicitlyReEnabled = synchronized(stateLock) {
+                    val transition = lastPreferenceEnabled == false && enabled
+                    lastPreferenceEnabled = enabled
+                    if (transition) {
+                        dismissedSessionIds.clear()
+                    }
+                    transition
+                }
                 _state.update { current ->
                     current.copy(
                         isEnabled = enabled,
-                        isDismissed = if (enabled && current.isDismissed && lastDismissedSessionId == current.activeSession?.id) {
-                            false
-                        } else {
-                            current.isDismissed
-                        }
+                        isDismissed = if (wasExplicitlyReEnabled) false else current.isDismissed
                     )
                 }
             }
@@ -103,10 +117,13 @@ class UnfinishedWorkoutBubbleCoordinator @Inject constructor(
 
     fun processSessions(sessions: List<WorkoutSession>) {
         val today = LocalDate.now()
-        val unfinished = sessions.firstOrNull {
+        val unfinishedSessions = sessions.filter {
             it.effectiveClassification(today) == WorkoutSessionClassification.UNFINISHED
         }
-        if (unfinished == null) {
+        if (unfinishedSessions.isEmpty()) {
+            synchronized(stateLock) {
+                knownUnfinishedSessionIds = emptySet()
+            }
             _state.update {
                 it.copy(
                     activeSession = null,
@@ -117,27 +134,39 @@ class UnfinishedWorkoutBubbleCoordinator @Inject constructor(
                     progress = 0f
                 )
             }
-        } else {
-            val totalSets = unfinished.exercises.sumOf { it.sets.size }
-            val completedSets = unfinished.exercises.sumOf { ex -> ex.sets.count { it.completed } }
-            val progress = if (totalSets > 0) completedSets.toFloat() / totalSets else 0f
-            val currentExercise = unfinished.exercises.firstOrNull { ex ->
-                ex.status != "COMPLETED" && ex.status != "SKIPPED"
-            }?.exerciseName ?: unfinished.exercises.firstOrNull()?.exerciseName.orEmpty()
+            return
+        }
 
-            val shouldResetDismissal = lastDismissedSessionId != unfinished.id
-
-            _state.update { current ->
-                current.copy(
-                    activeSession = unfinished,
-                    workoutTitle = unfinished.title,
-                    currentExerciseName = currentExercise,
-                    completedSets = completedSets,
-                    totalSets = totalSets,
-                    progress = progress,
-                    isDismissed = if (shouldResetDismissal) false else current.isDismissed
-                )
+        val (selected, shouldDismiss) = synchronized(stateLock) {
+            knownUnfinishedSessionIds = unfinishedSessions.map { it.id }.toSet()
+            val newSession = unfinishedSessions.firstOrNull { it.id !in dismissedSessionIds }
+            if (newSession != null) {
+                newSession to false
+            } else {
+                val currentId = _state.value.activeSession?.id
+                val retained = unfinishedSessions.firstOrNull { it.id == currentId }
+                    ?: unfinishedSessions.first()
+                retained to true
             }
+        }
+
+        val totalSets = selected.exercises.sumOf { it.sets.size }
+        val completedSets = selected.exercises.sumOf { ex -> ex.sets.count { it.completed } }
+        val progress = if (totalSets > 0) completedSets.toFloat() / totalSets else 0f
+        val currentExercise = selected.exercises.firstOrNull { ex ->
+            ex.status != "COMPLETED" && ex.status != "SKIPPED"
+        }?.exerciseName ?: selected.exercises.firstOrNull()?.exerciseName.orEmpty()
+
+        _state.update { current ->
+            current.copy(
+                activeSession = selected,
+                workoutTitle = selected.title,
+                currentExerciseName = currentExercise,
+                completedSets = completedSets,
+                totalSets = totalSets,
+                progress = progress,
+                isDismissed = shouldDismiss
+            )
         }
     }
 
@@ -148,7 +177,9 @@ class UnfinishedWorkoutBubbleCoordinator @Inject constructor(
      * - Refreshes active sessions
      */
     fun openBubble() {
-        lastDismissedSessionId = null
+        synchronized(stateLock) {
+            dismissedSessionIds.clear()
+        }
         _state.update { current ->
             current.copy(
                 isDismissed = false,
@@ -159,7 +190,10 @@ class UnfinishedWorkoutBubbleCoordinator @Inject constructor(
     }
 
     fun dismiss() {
-        lastDismissedSessionId = _state.value.activeSession?.id
+        synchronized(stateLock) {
+            _state.value.activeSession?.id?.let { dismissedSessionIds.add(it) }
+            dismissedSessionIds.addAll(knownUnfinishedSessionIds)
+        }
         _state.update { it.copy(isDismissed = true) }
     }
 

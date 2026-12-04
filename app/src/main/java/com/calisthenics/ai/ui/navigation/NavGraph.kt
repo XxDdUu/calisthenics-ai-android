@@ -1,9 +1,13 @@
 package com.calisthenics.ai.ui.navigation
 
 import android.widget.Toast
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.AutoGraph
@@ -12,20 +16,31 @@ import androidx.compose.material.icons.filled.FitnessCenter
 import androidx.compose.material.icons.filled.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Person
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Text
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DrawerValue
+import androidx.compose.material3.Icon
+import androidx.compose.material3.ModalDrawerSheet
+import androidx.compose.material3.ModalNavigationDrawer
+import androidx.compose.material3.Text
+import androidx.compose.material3.rememberDrawerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import com.calisthenics.ai.ui.theme.LocalAppColors
+import com.calisthenics.ai.ui.theme.PrimaryText
+import com.calisthenics.ai.ui.theme.Surface as ThemeSurface
+import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -43,7 +58,6 @@ import com.calisthenics.ai.data.network.ConnectivityMonitor
 import com.calisthenics.ai.data.network.OfflineAccessPolicy
 import com.calisthenics.ai.domain.model.WorkoutDayOfWeek
 import com.calisthenics.ai.domain.model.WorkoutSession
-import com.calisthenics.ai.ui.components.GenderOnboardingDialog
 import com.calisthenics.ai.ui.components.OfflineBanner
 import com.calisthenics.ai.ui.workoutsession.bubble.UnfinishedWorkoutBubbleHost
 import com.calisthenics.ai.ui.analysis.AnalysisResultScreen
@@ -80,6 +94,7 @@ import com.calisthenics.ai.ui.coach.CoachConnectionsViewModel
 import com.calisthenics.ai.ui.coach.CoachProfileScreen
 import com.calisthenics.ai.ui.exercise.ExerciseProgressScreen
 import com.calisthenics.ai.ui.exercise.ExerciseSelectionScreen
+import com.calisthenics.ai.ui.exercisetree.ExerciseTreesScreen
 import com.calisthenics.ai.ui.liveanalysis.LiveAnalysisHistoryDetailScreen
 import com.calisthenics.ai.ui.liveanalysis.LiveAnalysisHistoryScreen
 import com.calisthenics.ai.ui.liveanalysis.LiveAnalysisScreen
@@ -88,11 +103,15 @@ import com.calisthenics.ai.ui.main.HomeDashboard
 import com.calisthenics.ai.ui.notifications.NotificationNavigationTarget
 import com.calisthenics.ai.ui.notifications.NotificationsScreen
 import com.calisthenics.ai.ui.bodymetrics.BodyMetricsScreen
+import com.calisthenics.ai.ui.onboarding.FitnessGoalsNavEvent
+import com.calisthenics.ai.ui.onboarding.FitnessGoalsOnboardingScreen
+import com.calisthenics.ai.ui.onboarding.FitnessGoalsOnboardingViewModel
 import com.calisthenics.ai.ui.pr.PersonalRecordsScreen
 import com.calisthenics.ai.ui.profile.ClientDetailScreen
-import com.calisthenics.ai.ui.profile.GenderGateViewModel
 import com.calisthenics.ai.ui.profile.ProfileScreen
 import com.calisthenics.ai.ui.progression.ProgressionSelectionScreen
+import com.calisthenics.ai.ui.recovery.DeloadPlanPreviewScreen
+import com.calisthenics.ai.ui.recovery.RecoveryDashboardScreen
 import com.calisthenics.ai.ui.settings.SettingsScreen
 import com.calisthenics.ai.ui.training.TrainingAnalyticsScreen
 import com.calisthenics.ai.ui.video.VideoSelectionScreen
@@ -152,10 +171,22 @@ sealed class Screen(val route: String) {
         fun createRoute(clientId: Long) = "client/$clientId"
     }
     data object Chat : Screen("chat")
-    data object AiChat : Screen("ai_chat?conversationId={conversationId}") {
-        fun createRoute(conversationId: Long? = null): String {
-            return if (conversationId != null && conversationId > 0L) {
-                "ai_chat?conversationId=$conversationId"
+    data object ExerciseTrees : Screen("exercise_trees")
+    data object AiChat : Screen("ai_chat?conversationId={conversationId}&initialPrompt={initialPrompt}&exerciseId={exerciseId}") {
+        fun createRoute(
+            conversationId: Long? = null,
+            initialPrompt: String? = null,
+            exerciseId: Long? = null
+        ): String {
+            val params = listOfNotNull(
+                conversationId?.takeIf { it > 0L }?.let { "conversationId=$it" },
+                initialPrompt?.takeIf { it.isNotBlank() }?.let {
+                    "initialPrompt=${java.net.URLEncoder.encode(it, "UTF-8")}"
+                },
+                exerciseId?.takeIf { it > 0L }?.let { "exerciseId=$it" }
+            )
+            return if (params.isNotEmpty()) {
+                "ai_chat?${params.joinToString("&")}"
             } else {
                 "ai_chat"
             }
@@ -248,8 +279,13 @@ sealed class Screen(val route: String) {
             "coach/client_progress/$clientId?initialTab=$initialTab"
     }
     data object BodyMetrics : Screen("body_metrics")
+    data object Recovery : Screen("recovery")
+    data object DeloadPreview : Screen("recovery/deload/{adjustmentId}") {
+        fun createRoute(adjustmentId: Long) = "recovery/deload/$adjustmentId"
+    }
     data object Settings : Screen("settings")
     data object Notifications : Screen("notifications")
+    data object FitnessGoalsOnboarding : Screen("onboarding/fitness-goals")
     data object AiWorkoutPlanner : Screen("ai_workout_planner?clientId={clientId}&clientName={clientName}") {
         fun createRoute(clientId: Long? = null, clientName: String? = null): String {
             val params = listOfNotNull(
@@ -383,26 +419,54 @@ fun NavGraph(
     val showBottomBar = currentRoute in topLevelRoutes ||
         (currentRoute == Screen.AdminDashboard.route && isAdmin)
 
-    val genderGateViewModel: GenderGateViewModel? = authenticatedGraphEntry?.let { hiltViewModel(it) }
-    val genderGateState = genderGateViewModel?.uiState?.collectAsState()?.value
+    val fitnessGoalsOnboardingViewModel: FitnessGoalsOnboardingViewModel? = authenticatedGraphEntry?.let { hiltViewModel(it) }
 
-    LaunchedEffect(genderGateViewModel, authState?.authenticated, isOnline) {
-        genderGateViewModel?.syncSession(
+    LaunchedEffect(
+        fitnessGoalsOnboardingViewModel,
+        authState?.authenticated,
+        authState?.role,
+        isOnline,
+        currentRoute
+    ) {
+        fitnessGoalsOnboardingViewModel?.checkPendingOnboardingWhenOnline(
             isAuthenticated = authState?.authenticated == true,
-            isOnline = isOnline
+            role = authState?.role,
+            isOnline = isOnline,
+            isOnHomeRoute = currentRoute == Screen.Home.route
         )
+    }
+
+    LaunchedEffect(fitnessGoalsOnboardingViewModel) {
+        fitnessGoalsOnboardingViewModel?.navEvents?.collect { event ->
+            if (event is FitnessGoalsNavEvent.NavigateToOnboarding &&
+                navController.currentBackStackEntry?.destination?.route == Screen.Home.route
+            ) {
+                navController.navigate(Screen.FitnessGoalsOnboarding.route) {
+                    launchSingleTop = true
+                }
+            }
+        }
     }
 
     val connectionsViewModel: CoachConnectionsViewModel? = appGraphEntry?.let { hiltViewModel(it) }
     val connectionsState by (connectionsViewModel?.uiState?.collectAsState() ?: remember { mutableStateOf(null) })
 
     val lifecycleOwner = LocalLifecycleOwner.current
-    LaunchedEffect(lifecycleOwner, genderGateViewModel, authState?.authenticated, isOnline) {
-        if (genderGateViewModel != null) {
+    LaunchedEffect(
+        lifecycleOwner,
+        fitnessGoalsOnboardingViewModel,
+        authState?.authenticated,
+        authState?.role,
+        isOnline,
+        currentRoute
+    ) {
+        if (fitnessGoalsOnboardingViewModel != null) {
             lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-                genderGateViewModel.retryVerificationIfNeeded(
+                fitnessGoalsOnboardingViewModel.checkPendingOnboardingWhenOnline(
                     isAuthenticated = authState?.authenticated == true,
-                    isOnline = isOnline
+                    role = authState?.role,
+                    isOnline = isOnline,
+                    isOnHomeRoute = currentRoute == Screen.Home.route
                 )
             }
         }
@@ -451,8 +515,124 @@ fun NavGraph(
 
     val offlineFeatureMessage = stringResource(R.string.feature_requires_internet)
     val signInRequiredMessage = stringResource(R.string.sign_in_required)
+    val rootContext = LocalContext.current
+    val isHomeRoute = currentRoute == Screen.Home.route
+    val isAdminRoute = currentRoute?.startsWith("admin/") == true
+    val canOpenSidebar = isInsideAuthenticatedGraph &&
+        currentRoute != Screen.AuthenticatedEntry.route &&
+        currentRoute != Screen.FitnessGoalsOnboarding.route
+    val drawerState = rememberDrawerState(initialValue = DrawerValue.Closed)
+    val drawerScope = rememberCoroutineScope()
+    val appColors = LocalAppColors.current
 
-    Box(modifier = Modifier.fillMaxSize()) {
+    val navigateToTopLevelDestination: (String) -> Unit = remember(navController, topLevelRoutes) {
+        { targetRoute ->
+            val current = navController.currentBackStackEntry?.destination?.route
+            if (current != targetRoute) {
+                if (targetRoute == Screen.Home.route) {
+                    if (!navController.popBackStack(Screen.Home.route, inclusive = false)) {
+                        navController.navigate(Screen.Home.route) {
+                            launchSingleTop = true
+                        }
+                    }
+                } else if (!navController.popBackStack(targetRoute, inclusive = false)) {
+                    val hasHomeInStack = runCatching {
+                        navController.getBackStackEntry(Screen.Home.route)
+                    }.isSuccess
+                    navController.navigate(targetRoute) {
+                        if (hasHomeInStack) {
+                            popUpTo(Screen.Home.route) {
+                                saveState = true
+                            }
+                        }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                    // Ensure tab navigation lands on the selected tab root even if a nested screen or other tab was saved above it.
+                    if (navController.currentBackStackEntry?.destination?.route != targetRoute) {
+                        navController.popBackStack(targetRoute, inclusive = false)
+                    }
+                }
+            }
+        }
+    }
+
+    val toggleSidebar: () -> Unit = remember(drawerState, drawerScope) {
+        {
+            drawerScope.launch {
+                if (drawerState.isOpen) drawerState.close() else drawerState.open()
+            }
+        }
+    }
+
+    LaunchedEffect(canOpenSidebar) {
+        if (!canOpenSidebar && !drawerState.isClosed) {
+            drawerState.snapTo(DrawerValue.Closed)
+        }
+    }
+
+    BackHandler(enabled = canOpenSidebar && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)) {
+        drawerScope.launch { drawerState.close() }
+    }
+
+    CompositionLocalProvider(
+        LocalOpenNavigationSidebar provides if (canOpenSidebar) toggleSidebar else null
+    ) {
+        ModalNavigationDrawer(
+            drawerState = drawerState,
+            gesturesEnabled = canOpenSidebar && !isAdminRoute,
+            scrimColor = Color.Black.copy(alpha = if (appColors.isDark) 0.56f else 0.36f),
+            drawerContent = {
+                ModalDrawerSheet(
+                    modifier = Modifier
+                        .widthIn(max = 304.dp)
+                        .fillMaxWidth(0.82f),
+                    drawerContainerColor = ThemeSurface,
+                    drawerContentColor = PrimaryText,
+                    windowInsets = WindowInsets(0)
+                ) {
+                    if (canOpenSidebar || !drawerState.isClosed) {
+                        val coachingBadge = if (connectionsState?.hasLoaded == true) {
+                            connectionsState?.incomingRequestCount ?: 0
+                        } else {
+                            0
+                        }
+                        HomeSidebarContent(
+                            currentRoute = currentRoute,
+                            isAdmin = isAdmin,
+                            coachingBadgeCount = coachingBadge,
+                            onSelectDestination = { destination ->
+                                drawerScope.launch { drawerState.close() }
+                                val targetRoute = destination.route
+                                val templateRoute = destination.matchRouteTemplate
+                                if (targetRoute != currentRoute && templateRoute != currentRoute) {
+                                    val allowOffline = templateRoute == Screen.Settings.route ||
+                                        offlineAccessPolicy?.isFeatureRestrictedOffline(targetRoute) != true
+                                    if (!isOnline && !allowOffline) {
+                                        Toast.makeText(rootContext, offlineFeatureMessage, Toast.LENGTH_SHORT).show()
+                                    } else if (isOnline && authState?.authenticated != true &&
+                                        templateRoute != Screen.Home.route &&
+                                        templateRoute != Screen.Training.route
+                                    ) {
+                                        Toast.makeText(rootContext, signInRequiredMessage, Toast.LENGTH_SHORT).show()
+                                    } else if (destination.isTopLevelTab) {
+                                        navigateToTopLevelDestination(targetRoute)
+                                    } else {
+                                        navController.navigate(targetRoute) {
+                                            launchSingleTop = true
+                                        }
+                                    }
+                                }
+                            },
+                            onClose = {
+                                drawerScope.launch { drawerState.close() }
+                            }
+                        )
+                    }
+                }
+            }
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
         NavHost(
             navController = navController,
             startDestination = Screen.Splash.route,
@@ -588,10 +768,18 @@ fun NavGraph(
                         navController.getBackStackEntry(AuthenticatedGraph)
                     }
                     val authViewModel: AuthViewModel = hiltViewModel(authenticatedGraphEntry)
+                    val onboardingViewModel: FitnessGoalsOnboardingViewModel = hiltViewModel(authenticatedGraphEntry)
                     val authState by authViewModel.state.collectAsState()
                     LaunchedEffect(authState.authenticated, authState.role, isOnline) {
                         val destination = if (authState.authenticated) {
-                            authenticatedStartRoute(authState.role)
+                            when (onboardingViewModel.resolveInitialRoute(authState.role, isOnline)) {
+                                FitnessGoalsOnboardingViewModel.OnboardingStartDestination.ADMIN_DASHBOARD ->
+                                    Screen.AdminDashboard.route
+                                FitnessGoalsOnboardingViewModel.OnboardingStartDestination.FITNESS_GOALS_ONBOARDING ->
+                                    Screen.FitnessGoalsOnboarding.route
+                                FitnessGoalsOnboardingViewModel.OnboardingStartDestination.HOME ->
+                                    Screen.Home.route
+                            }
                         } else if (!isOnline) {
                             Screen.Home.route
                         } else {
@@ -603,6 +791,40 @@ fun NavGraph(
                         }
                     }
                     CircularProgressIndicator(Modifier.align(Alignment.Center))
+                }
+                composable(Screen.FitnessGoalsOnboarding.route) {
+                    val authenticatedGraphEntry = remember(navController) {
+                        navController.getBackStackEntry(AuthenticatedGraph)
+                    }
+                    val onboardingViewModel: FitnessGoalsOnboardingViewModel = hiltViewModel(authenticatedGraphEntry)
+                    val navigateHomeCleanly: () -> Unit = {
+                        val hasHomeInBackStack = runCatching {
+                            navController.getBackStackEntry(Screen.Home.route)
+                        }.isSuccess
+                        if (hasHomeInBackStack) {
+                            navController.popBackStack(Screen.Home.route, inclusive = false)
+                        } else {
+                            navController.navigate(Screen.Home.route) {
+                                popUpTo(Screen.FitnessGoalsOnboarding.route) { inclusive = true }
+                                launchSingleTop = true
+                            }
+                        }
+                    }
+                    FitnessGoalsOnboardingScreen(
+                        viewModel = onboardingViewModel,
+                        onNavigateToHome = navigateHomeCleanly,
+                        onNavigateToPlanDetails = { planId, startDate ->
+                            navigateHomeCleanly()
+                            navController.navigate(
+                                Screen.WorkoutPlanDetails.createRoute(
+                                    planId = planId,
+                                    startDate = startDate
+                                )
+                            ) {
+                                launchSingleTop = true
+                            }
+                        }
+                    )
                 }
                 composable(Screen.AdminDashboard.route) {
                     AdminOnlyRoute(navController) {
@@ -777,10 +999,10 @@ fun NavGraph(
                             if (!isOnline) {
                                 Toast.makeText(context, offlineFeatureMessage, Toast.LENGTH_SHORT).show()
                             } else {
-                                navController.navigate(Screen.Analysis.route)
+                                navigateToTopLevelDestination(Screen.Analysis.route)
                             }
                         },
-                        onTraining = { navController.navigate(Screen.Training.route) },
+                        onTraining = { navigateToTopLevelDestination(Screen.Training.route) },
                         onHistoryItem = { navController.navigate(Screen.AnalysisResult.createRoute(it)) },
                         onWorkoutDetails = { planId, day ->
                             navController.navigate(Screen.WorkoutPlanDetails.createRoute(planId, day))
@@ -835,14 +1057,20 @@ fun NavGraph(
                             }
                         },
                         onOpenWorkoutPlans = {
-                            navController.navigate(Screen.Training.route)
+                            navigateToTopLevelDestination(Screen.Training.route)
                         },
                         onNotificationsClick = {
                             navController.navigate(Screen.Notifications.route)
                         },
                         onProfileClick = {
-                            navController.navigate(Screen.Profile.route)
+                            navigateToTopLevelDestination(Screen.Profile.route)
                         },
+                        onMenuClick = {
+                            drawerScope.launch {
+                                if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                            }
+                        },
+                        isSidebarOpen = isHomeRoute && drawerState.isOpen,
                         openProgramDetailsSignal = openProgramFlag,
                         onConsumeOpenProgramDetailsSignal = {
                             backStackEntry.savedStateHandle["open_program_details"] = false
@@ -858,10 +1086,7 @@ fun NavGraph(
                                     navController.navigate(Screen.WorkoutPlanDetails.createRoute(target.planId))
                                 }
                                 is NotificationNavigationTarget.ProgramAvailable -> {
-                                    navController.navigate(Screen.Home.route) {
-                                        popUpTo(Screen.Home.route) { inclusive = false }
-                                        launchSingleTop = true
-                                    }
+                                    navigateToTopLevelDestination(Screen.Home.route)
                                     runCatching {
                                         navController.getBackStackEntry(Screen.Home.route)
                                             .savedStateHandle["open_program_details"] = true
@@ -1085,10 +1310,35 @@ fun NavGraph(
                         }
                     )
                 }
+                composable(Screen.ExerciseTrees.route) {
+                    ExerciseTreesScreen(
+                        isAdmin = isAdmin,
+                        onViewExercisePrs = { exerciseId ->
+                            navController.navigate(Screen.ExerciseProgress.createRoute(exerciseId))
+                        },
+                        onAskAiWithExerciseContext = { exerciseId, prompt ->
+                            navController.navigate(
+                                Screen.AiChat.createRoute(
+                                    initialPrompt = prompt,
+                                    exerciseId = exerciseId
+                                )
+                            )
+                        }
+                    )
+                }
                 composable(
                     route = Screen.AiChat.route,
                     arguments = listOf(
                         navArgument("conversationId") {
+                            type = NavType.LongType
+                            defaultValue = 0L
+                        },
+                        navArgument("initialPrompt") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument("exerciseId") {
                             type = NavType.LongType
                             defaultValue = 0L
                         }
@@ -1098,7 +1348,13 @@ fun NavGraph(
                         onBackClick = { navController.popBackStack() },
                         onViewPrsClick = { navController.navigate(Screen.PersonalRecords.route) },
                         onViewPlansClick = { navController.navigate(Screen.Training.route) },
-                        onViewProfileClick = { navController.navigate(Screen.Profile.route) }
+                        onViewProfileClick = { navController.navigate(Screen.Profile.route) },
+                        onOpenDeloadPreview = { adjustmentId ->
+                            navController.navigate(Screen.DeloadPreview.createRoute(adjustmentId))
+                        },
+                        onOpenRecoveryDashboard = {
+                            navController.navigate(Screen.Recovery.route)
+                        }
                     )
                 }
                 composable(
@@ -1302,10 +1558,7 @@ fun NavGraph(
                 ) {
                     WorkoutSummaryScreen(
                         onReturnToToday = {
-                            navController.navigate(Screen.Home.route) {
-                                popUpTo(Screen.Home.route) { inclusive = false }
-                                launchSingleTop = true
-                            }
+                            navigateToTopLevelDestination(Screen.Home.route)
                         },
                         onViewHistory = { navController.navigate(Screen.WorkoutHistory.route) },
                         onResume = { session ->
@@ -1365,7 +1618,11 @@ fun NavGraph(
                 }
                 composable(Screen.AnalysisResult.route) {
                     AnalysisResultScreen(
-                        onAnalyzeAnother = { navController.navigate(Screen.Analysis.route) },
+                        onAnalyzeAnother = {
+                            if (!navController.popBackStack(Screen.Analysis.route, inclusive = false)) {
+                                navController.navigate(Screen.Analysis.route) { launchSingleTop = true }
+                            }
+                        },
                         onBackClick = { navController.popBackStack() }
                     )
                 }
@@ -1383,6 +1640,27 @@ fun NavGraph(
                 composable(Screen.PersonalRecords.route) {
                     PersonalRecordsScreen(
                         onBack = { navController.popBackStack() }
+                    )
+                }
+                composable(Screen.Recovery.route) {
+                    RecoveryDashboardScreen(
+                        onBackClick = { navController.popBackStack() },
+                        onOpenDeloadPreview = { adjustmentId ->
+                            navController.navigate(Screen.DeloadPreview.createRoute(adjustmentId))
+                        }
+                    )
+                }
+                composable(
+                    route = Screen.DeloadPreview.route,
+                    arguments = listOf(navArgument("adjustmentId") { type = NavType.LongType })
+                ) { backStackEntry ->
+                    val adjustmentId = backStackEntry.arguments?.getLong("adjustmentId") ?: 0L
+                    DeloadPlanPreviewScreen(
+                        adjustmentId = adjustmentId,
+                        onBackClick = { navController.popBackStack() },
+                        onViewPlansClick = {
+                            navController.navigate(Screen.Training.route) { launchSingleTop = true }
+                        }
                     )
                 }
                 composable(Screen.Settings.route) {
@@ -1461,36 +1739,15 @@ fun NavGraph(
                         } else if (isOnline && authState?.authenticated != true && route != Screen.Home.route && route != Screen.Training.route) {
                             Toast.makeText(context, signInRequiredMessage, Toast.LENGTH_SHORT).show()
                         } else {
-                            navController.navigate(route) {
-                                popUpTo(Screen.Home.route) {
-                                    saveState = true
-                                }
-                                launchSingleTop = true
-                                restoreState = true
-                            }
+                            navigateToTopLevelDestination(route)
                         }
                     }
                 },
                 modifier = Modifier.align(Alignment.BottomCenter)
             )
         }
-
-        val activeGenderGateVm = genderGateViewModel
-        val activeGenderGateState = genderGateState
-        if (authState?.authenticated == true &&
-            currentRoute != null &&
-            currentRoute != Screen.AuthenticatedEntry.route &&
-            activeGenderGateVm != null &&
-            activeGenderGateState?.shouldShowModal == true
-        ) {
-            GenderOnboardingDialog(
-                selectedGender = activeGenderGateState.selectedGender,
-                isSaving = activeGenderGateState.isSaving,
-                errorMessage = activeGenderGateState.errorMessage,
-                onSelect = activeGenderGateVm::selectGender,
-                onConfirm = activeGenderGateVm::confirmGender
-            )
-        }
+    }
+    }
     }
 }
 

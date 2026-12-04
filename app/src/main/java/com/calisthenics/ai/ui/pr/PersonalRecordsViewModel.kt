@@ -31,6 +31,8 @@ data class PersonalRecordsUiState(
     val isSharingPr: Boolean = false,
     val shareError: String? = null,
     val exercises: List<Exercise> = emptyList(),
+    val isLoadingExercises: Boolean = false,
+    val exercisesError: String? = null,
     val selectedPrTypeFilter: String = "ALL",
     val selectedChartExerciseName: String? = null,
     val selectedChartExerciseId: Long? = null,
@@ -87,13 +89,37 @@ class PersonalRecordsViewModel @Inject constructor(
     }
 
     fun loadData() {
-        _uiState.update { it.copy(isLoading = true, error = null) }
+        _uiState.update {
+            it.copy(
+                isLoading = true,
+                isLoadingExercises = true,
+                exercisesError = null,
+                error = null
+            )
+        }
         sessionGuard.launchScoped { captured ->
             // Load exercises
-            exerciseRepository.getExercises().onSuccess { exList ->
-                if (!sessionGuard.isCurrentSession(captured)) return@onSuccess
-                _uiState.update { it.copy(exercises = exList) }
-            }
+            exerciseRepository.getExercises().fold(
+                onSuccess = { exList ->
+                    if (!sessionGuard.isCurrentSession(captured)) return@fold
+                    _uiState.update {
+                        it.copy(
+                            exercises = exList,
+                            isLoadingExercises = false,
+                            exercisesError = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (!sessionGuard.isCurrentSession(captured)) return@fold
+                    _uiState.update {
+                        it.copy(
+                            isLoadingExercises = false,
+                            exercisesError = err.message ?: "Failed to load exercises"
+                        )
+                    }
+                }
+            )
 
             // Load existing PR shares & active recipients
             analyticsRepository.getClientSharedPRs().onSuccess { shared ->
@@ -398,6 +424,33 @@ class PersonalRecordsViewModel @Inject constructor(
 
     fun clearMessages() {
         _uiState.update { it.copy(error = null, successMessage = null, shareError = null) }
+    }
+
+    fun retryLoadExercises() {
+        _uiState.update { it.copy(isLoadingExercises = true, exercisesError = null) }
+        sessionGuard.launchScoped { captured ->
+            exerciseRepository.getExercises().fold(
+                onSuccess = { exList ->
+                    if (!sessionGuard.isCurrentSession(captured)) return@fold
+                    _uiState.update {
+                        it.copy(
+                            exercises = exList,
+                            isLoadingExercises = false,
+                            exercisesError = null
+                        )
+                    }
+                },
+                onFailure = { err ->
+                    if (!sessionGuard.isCurrentSession(captured)) return@fold
+                    _uiState.update {
+                        it.copy(
+                            isLoadingExercises = false,
+                            exercisesError = err.message ?: "Failed to load exercises"
+                        )
+                    }
+                }
+            )
+        }
     }
 }
 

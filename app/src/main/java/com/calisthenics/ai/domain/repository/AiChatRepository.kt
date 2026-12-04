@@ -27,12 +27,25 @@ interface AiChatRepository {
         selectedDayOfWeek: String? = null
     ): Result<AiMessage> = sendMessage(conversationId, message, timezone)
 
+    suspend fun sendMessageWithExerciseContext(
+        conversationId: Long,
+        message: String,
+        exerciseId: Long?,
+        timezone: String? = null
+    ): Result<AiMessage> = sendMessage(conversationId, message, timezone)
+
     suspend fun sendQuickMessage(message: String, timezone: String? = null): Result<AiMessage>
 
     suspend fun sendQuickMessage(
         message: String,
         timezone: String? = null,
         selectedDayOfWeek: String? = null
+    ): Result<AiMessage> = sendQuickMessage(message, timezone)
+
+    suspend fun sendQuickMessageWithExerciseContext(
+        message: String,
+        exerciseId: Long?,
+        timezone: String? = null
     ): Result<AiMessage> = sendQuickMessage(message, timezone)
 
     suspend fun getPendingWorkoutPlanPreview(conversationId: Long): Result<WorkoutPlanChangePreview?> =

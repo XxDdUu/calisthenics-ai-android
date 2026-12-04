@@ -372,6 +372,45 @@ interface CalisthenicsApi {
         @Query("search") search: String? = null
     ): List<com.calisthenics.ai.data.remote.dto.SkillExerciseDto>
 
+    // ==================== EXERCISE PROGRESSION TREES ====================
+
+    @GET("api/v1/exercise-trees/categories")
+    suspend fun getExerciseTreeCategories(): com.calisthenics.ai.data.remote.dto.ExerciseTreeCategoriesResponseDto
+
+    @GET("api/v1/exercise-trees")
+    suspend fun getExerciseTree(
+        @Query("category") category: String = "CALISTHENICS",
+        @Query("subcategory") subcategory: String? = null,
+        @Query("difficulty") difficulty: String? = null,
+        @Query("search") search: String? = null
+    ): com.calisthenics.ai.data.remote.dto.ExerciseTreeResponseDto
+
+    @GET("api/v1/exercise-trees/{category}/{subcategory}")
+    suspend fun getExerciseTreeSubcategory(
+        @Path("category") category: String,
+        @Path("subcategory") subcategory: String,
+        @Query("difficulty") difficulty: String? = null,
+        @Query("search") search: String? = null
+    ): com.calisthenics.ai.data.remote.dto.ExerciseTreeResponseDto
+
+    @GET("api/v1/exercise-trees/exercises/{exerciseId}")
+    suspend fun getExerciseTreeExerciseDetail(
+        @Path("exerciseId") exerciseId: Long,
+        @Query("category") category: String? = null
+    ): com.calisthenics.ai.data.remote.dto.ExerciseTreeExerciseDetailResponseDto
+
+    @GET("api/v1/exercise-trees/user-progress")
+    suspend fun getExerciseTreeUserProgress(): com.calisthenics.ai.data.remote.dto.ExerciseTreeUserProgressResponseDto
+
+    @GET("api/v1/admin/exercise-trees/audit")
+    suspend fun getAdminExerciseTreeAudit(): com.calisthenics.ai.data.remote.dto.AdminExerciseTreeAuditResponseDto
+
+    @PUT("api/v1/admin/exercise-trees/nodes/{nodeId}")
+    suspend fun updateAdminExerciseTreeNode(
+        @Path("nodeId") nodeId: Long,
+        @Body request: com.calisthenics.ai.data.remote.dto.UpdateExerciseTreeNodeRequestDto
+    ): com.calisthenics.ai.data.remote.dto.ExerciseTreeNodeDto
+
     @Multipart
     @POST("api/v1/analysis/live/frame")
     suspend fun analyzeLiveFrame(
@@ -1270,4 +1309,77 @@ interface CalisthenicsApi {
         @Path("id") id: Long,
         @Body request: ReportActionRequestDto
     ): AdminUserReportDto
+
+    // ==================== ADAPTIVE RECOVERY & DELOAD ====================
+
+    @PUT("api/v1/recovery/checkins")
+    suspend fun upsertRecoveryCheckin(
+        @Body request: com.calisthenics.ai.data.remote.dto.RecoveryCheckinRequestDto
+    ): com.calisthenics.ai.data.remote.dto.RecoveryCheckinResponseDto
+
+    @GET("api/v1/recovery/checkins")
+    suspend fun getRecoveryCheckins(
+        @Query("days") days: Int = 30
+    ): com.google.gson.JsonElement
+
+    @GET("api/v1/recovery/assessment/current")
+    suspend fun getCurrentRecoveryAssessment(): com.calisthenics.ai.data.remote.dto.RecoveryAssessmentDto
+
+    @GET("api/v1/recovery/assessments")
+    suspend fun getRecoveryAssessments(
+        @Query("limit") limit: Int = 20
+    ): com.google.gson.JsonElement
+
+    @GET("api/v1/recovery/trend")
+    suspend fun getRecoveryTrend(
+        @Query("days") days: Int = 14
+    ): com.google.gson.JsonElement
+
+    @POST("api/v1/recovery/monitoring")
+    suspend fun startRecoveryMonitoring(
+        @Body request: com.calisthenics.ai.data.remote.dto.StartMonitoringRequestDto
+    ): com.calisthenics.ai.data.remote.dto.MonitoringSessionDto
+
+    @GET("api/v1/recovery/monitoring/current")
+    suspend fun getCurrentRecoveryMonitoring(): retrofit2.Response<com.calisthenics.ai.data.remote.dto.MonitoringSessionDto>
+
+    @POST("api/v1/recovery/monitoring/{id}/complete")
+    suspend fun completeRecoveryMonitoring(
+        @Path("id") id: Long
+    ): com.calisthenics.ai.data.remote.dto.MonitoringSessionDto
+
+    @POST("api/v1/recovery/monitoring/{id}/cancel")
+    suspend fun cancelRecoveryMonitoring(
+        @Path("id") id: Long
+    ): retrofit2.Response<Unit>
+
+    @POST("api/v1/recovery/deload/preview")
+    suspend fun createDeloadPreview(
+        @Body request: com.calisthenics.ai.data.remote.dto.DeloadPreviewRequestDto
+    ): com.calisthenics.ai.data.remote.dto.DeloadPlanPreviewDto
+
+    @GET("api/v1/recovery/deload/{adjustmentId}")
+    suspend fun getDeloadPreview(
+        @Path("adjustmentId") adjustmentId: Long
+    ): com.calisthenics.ai.data.remote.dto.DeloadPlanPreviewDto
+
+    @POST("api/v1/recovery/deload/{adjustmentId}/approve")
+    suspend fun approveDeloadPlan(
+        @Path("adjustmentId") adjustmentId: Long,
+        @Body request: com.calisthenics.ai.data.remote.dto.DeloadApproveRequestDto
+    ): com.calisthenics.ai.data.remote.dto.DeloadPlanPreviewDto
+
+    @POST("api/v1/recovery/deload/{adjustmentId}/reject")
+    suspend fun rejectDeloadPlan(
+        @Path("adjustmentId") adjustmentId: Long
+    ): retrofit2.Response<Unit>
+
+    @GET("api/v1/recovery/adjustments")
+    suspend fun getRecoveryAdjustments(): com.google.gson.JsonElement
+
+    @POST("api/v1/recovery/deload/{adjustmentId}/complete-return")
+    suspend fun completeDeloadReturn(
+        @Path("adjustmentId") adjustmentId: Long,
+        @Body request: com.calisthenics.ai.data.remote.dto.CompleteReturnRequestDto
+    ): com.calisthenics.ai.data.remote.dto.DeloadPlanPreviewDto
 }

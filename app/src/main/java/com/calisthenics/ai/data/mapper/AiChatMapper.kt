@@ -208,6 +208,7 @@ internal fun parseActionCard(metadata: String?): AiActionCard? {
                 if (domain.previewId.isBlank()) return null
                 AiActionCard.WorkoutPlanChangePreviewCard(domain)
             }
+            "RECOVERY_CARD" -> parseRecoveryCard(root)
             "WORKOUT_PLAN_PREVIEW_CANCELLED" -> {
                 AiActionCard.WorkoutPlanPreviewCancelled(
                     previewId = root.optString("previewId"),

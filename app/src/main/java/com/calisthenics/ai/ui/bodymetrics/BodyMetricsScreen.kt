@@ -34,6 +34,7 @@ import com.calisthenics.ai.ui.components.EmptyState
 import com.calisthenics.ai.ui.components.InteractiveProgressChart
 import com.calisthenics.ai.ui.components.PillBadge
 import com.calisthenics.ai.ui.components.StatCard
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.*
 import java.time.LocalDate
 
@@ -72,6 +73,9 @@ fun BodyMetricsScreen(
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.common_back), tint = PrimaryText)
                     }
+                },
+                actions = {
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = Ink)
             )

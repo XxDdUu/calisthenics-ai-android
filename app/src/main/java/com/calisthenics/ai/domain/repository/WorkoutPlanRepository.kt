@@ -113,7 +113,9 @@ interface WorkoutPlanRepository {
         fitnessLevel: String? = null,
         preferredSplit: String? = null,
         startDate: String? = null,
-        durationWeeks: Int? = null
+        durationWeeks: Int? = null,
+        fitnessGoals: List<String>? = null,
+        trainingStyle: String? = null
     ): Result<AiWorkoutPlanPreview> = Result.failure(UnsupportedOperationException("AI workout planner is unavailable."))
 
     suspend fun modifyAiWorkoutPlan(

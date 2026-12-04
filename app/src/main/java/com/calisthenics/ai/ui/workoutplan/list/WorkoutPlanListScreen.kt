@@ -79,6 +79,7 @@ import com.calisthenics.ai.domain.model.WorkoutSession
 import com.calisthenics.ai.domain.model.WorkoutSplitType
 import com.calisthenics.ai.ui.components.ErrorView
 import com.calisthenics.ai.ui.components.LoadingView
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.home.GettingStartedActivePlanCard
 import com.calisthenics.ai.ui.theme.Accent
 import com.calisthenics.ai.ui.theme.Border
@@ -177,7 +178,7 @@ fun WorkoutPlanListScreen(
                     IconButton(
                         onClick = { viewModel.openCreateDialog() },
                         modifier = Modifier
-                            .padding(end = 8.dp)
+                            .padding(end = 4.dp)
                             .clip(CircleShape)
                             .background(Surface)
                     ) {
@@ -187,6 +188,7 @@ fun WorkoutPlanListScreen(
                             tint = Accent
                         )
                     }
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Ink,

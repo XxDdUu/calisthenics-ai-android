@@ -770,7 +770,9 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
         fitnessLevel: String?,
         preferredSplit: String?,
         startDate: String?,
-        durationWeeks: Int?
+        durationWeeks: Int?,
+        fitnessGoals: List<String>?,
+        trainingStyle: String?
     ): Result<AiWorkoutPlanPreview> = mapAiWorkoutResponse {
         check(connectivityMonitor.isConnected()) { "Cannot generate AI workout plans while offline." }
         val request = GenerateAiWorkoutPlanRequestDto(
@@ -779,7 +781,9 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
             fitnessLevel = fitnessLevel,
             preferredSplit = preferredSplit,
             startDate = startDate,
-            durationWeeks = durationWeeks
+            durationWeeks = durationWeeks,
+            fitnessGoals = fitnessGoals?.takeIf { it.isNotEmpty() },
+            trainingStyle = trainingStyle?.trim()?.takeIf { it.isNotBlank() }
         )
         remoteDataSource.generateAiWorkoutPlan(request)
     }
@@ -861,6 +865,7 @@ class WorkoutPlanRepositoryImpl @Inject constructor(
             if (replaceExisting) {
                 setActivePlanId(fullPlan.id)
             }
+            _planCacheInvalidations.tryEmit(Unit)
             runCatching { getPlans() }
         }
         fullPlan

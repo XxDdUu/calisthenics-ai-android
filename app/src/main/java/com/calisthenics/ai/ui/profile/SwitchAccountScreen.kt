@@ -62,6 +62,7 @@ import com.calisthenics.ai.domain.model.SavedAccount
 import com.calisthenics.ai.ui.components.DarkCard
 import com.calisthenics.ai.ui.components.PillBadge
 import com.calisthenics.ai.ui.components.UserAvatar
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.Accent
 import com.calisthenics.ai.ui.theme.Border
 import com.calisthenics.ai.ui.theme.Elevated
@@ -120,6 +121,9 @@ fun SwitchAccountScreen(
                             tint = PrimaryText
                         )
                     }
+                },
+                actions = {
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Ink,

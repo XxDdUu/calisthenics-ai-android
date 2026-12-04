@@ -13,7 +13,9 @@ class GenerateAiWorkoutPlanUseCase @Inject constructor(
         fitnessLevel: String? = null,
         preferredSplit: String? = null,
         startDate: String? = null,
-        durationWeeks: Int? = null
+        durationWeeks: Int? = null,
+        fitnessGoals: List<String>? = null,
+        trainingStyle: String? = null
     ): Result<AiWorkoutPlanPreview> {
         return repository.generateAiWorkoutPlan(
             prompt = prompt,
@@ -21,7 +23,9 @@ class GenerateAiWorkoutPlanUseCase @Inject constructor(
             fitnessLevel = fitnessLevel,
             preferredSplit = preferredSplit,
             startDate = startDate,
-            durationWeeks = durationWeeks
+            durationWeeks = durationWeeks,
+            fitnessGoals = fitnessGoals,
+            trainingStyle = trainingStyle
         )
     }
 }

@@ -114,12 +114,12 @@ fun AiUserMessageBubble(
             .padding(vertical = 4.dp),
         horizontalArrangement = Arrangement.End
     ) {
+        val userBubbleShape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.8f)
                 .wrapContentWidth(Alignment.End)
-                .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 4.dp))
-                .background(Accent)
+                .background(Accent, userBubbleShape)
                 .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 6.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -180,12 +180,13 @@ fun AiAssistantMessageBubble(
             )
         }
         Spacer(modifier = Modifier.width(8.dp))
+        // Use shape-backed background without graphicsLayer clip so tall message bubbles never clip Compose pointer hit-testing.
+        val bubbleShape = RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp)
         Box(
             modifier = Modifier
                 .fillMaxWidth(0.85f)
                 .wrapContentWidth(Alignment.Start)
-                .clip(RoundedCornerShape(topStart = 4.dp, topEnd = 18.dp, bottomStart = 18.dp, bottomEnd = 18.dp))
-                .background(Elevated)
+                .background(Elevated, bubbleShape)
                 .padding(start = 12.dp, end = 12.dp, top = 12.dp, bottom = 8.dp)
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {

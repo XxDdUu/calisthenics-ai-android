@@ -8,6 +8,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsHoveredAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -64,8 +67,13 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -783,7 +791,10 @@ private fun RecommendationExerciseDetailSheet(
 fun WorkoutConsultationCard(
     card: AiActionCard.WorkoutConsultation,
     onAskFollowUp: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    isBusy: Boolean = false,
+    activeActionKey: String? = null,
+    onRecommendMuscle: ((muscleGroup: String, actionKey: String) -> Unit)? = null
 ) {
     val appColors = LocalAppColors.current
     Card(
@@ -898,30 +909,275 @@ fun WorkoutConsultationCard(
                 }
             }
 
-            card.suggestedActionPrompt?.takeIf { it.isNotBlank() }?.let { actionPrompt ->
-                OutlinedButton(
-                    onClick = { onAskFollowUp(actionPrompt) },
+            val actions = remember(card.undertrainedMuscles, card.suggestedActionPrompt) {
+                WorkoutConsultationActionHelper.buildRecommendationActions(card)
+            }
+            if (actions.isNotEmpty()) {
+                Column(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(1.dp, appColors.accent)
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Icon(
-                        imageVector = Icons.Default.AutoAwesome,
-                        contentDescription = null,
-                        tint = appColors.accent,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Spacer(Modifier.width(6.dp))
-                    Text(
-                        text = actionPrompt,
-                        fontSize = 12.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = appColors.accent,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    actions.forEach { action ->
+                        val isThisLoading = isBusy && (
+                            activeActionKey == action.key ||
+                                activeActionKey == action.prompt ||
+                                activeActionKey == action.label
+                            )
+                        val buttonTag = action.targetMuscleGroup?.let { muscle ->
+                            "consultation_recommend_btn_${muscle.lowercase().replace(Regex("[^a-z0-9]+"), "_").trim('_')}"
+                        } ?: "consultation_followup_btn"
+                        ConsultationRecommendationButton(
+                            label = action.label,
+                            loadingLabel = action.targetMuscleGroup?.let { "Recommending $it..." }
+                                ?: "Generating recommendations...",
+                            isLoading = isThisLoading,
+                            enabled = !isBusy,
+                            onClick = {
+                                val targetMuscle = action.targetMuscleGroup
+                                if (onRecommendMuscle != null && targetMuscle != null) {
+                                    onRecommendMuscle(targetMuscle, action.key)
+                                } else {
+                                    onAskFollowUp(action.prompt)
+                                }
+                            },
+                            modifier = Modifier.testTag(buttonTag)
+                        )
+                    }
                 }
             }
         }
+    }
+}
+
+data class ConsultationRecommendationAction(
+    val key: String,
+    val label: String,
+    val prompt: String,
+    val targetMuscleGroup: String? = null
+)
+
+object WorkoutConsultationActionHelper {
+    private val RECOMMEND_PROMPT_REGEX = Regex(
+        pattern = """(?i)\brecommend\s+exercises?\s+for\s+([^\n."*_`]+)"""
+    )
+    private val TRAILING_CONTEXT_REGEX = Regex(
+        pattern = """(?i)\s+(?:to\s+(?:address|balance|fix|improve|target)\b.*|in\s+my\b.*|for\s+my\b.*|anytime\b.*)$"""
+    )
+    private val MUSCLE_SPLIT_REGEX = Regex(
+        pattern = """\s*(?:,|&|\+|/|\band\b)\s*""",
+        option = RegexOption.IGNORE_CASE
+    )
+
+    fun normalizeMuscleGroupLabel(raw: String): String {
+        return raw
+            .replace(Regex("(?i)^low:\\s*"), "")
+            .trim()
+            .trim('"', '\'', '`', '*', '.', ',', ';', ':', '!', '?')
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    fun muscleActionKey(muscleGroup: String): String =
+        "muscle:${normalizeMuscleGroupLabel(muscleGroup).lowercase()}"
+
+    fun buildMuscleRecommendationButtonLabel(muscleGroup: String): String {
+        val clean = normalizeMuscleGroupLabel(muscleGroup)
+        return "Recommend exercise for $clean"
+    }
+
+    fun buildMuscleRecommendationPrompt(muscleGroup: String): String {
+        val clean = normalizeMuscleGroupLabel(muscleGroup)
+        return "Recommend exercise for $clean for my current routine"
+    }
+
+    fun extractTargetMuscleGroup(raw: String): String? {
+        val trimmed = raw.trim()
+        if (trimmed.isBlank()) return null
+        val match = RECOMMEND_PROMPT_REGEX.find(trimmed)
+        if (match != null) {
+            val captured = match.groupValues[1]
+                .replace(TRAILING_CONTEXT_REGEX, "")
+                .trim()
+            return normalizeMuscleGroupLabel(captured).takeIf { it.isNotBlank() }
+        }
+        return normalizeMuscleGroupLabel(
+            trimmed.replace(TRAILING_CONTEXT_REGEX, "")
+        ).takeIf { it.isNotBlank() }
+    }
+
+    fun extractMuscleGroupsFromPrompt(prompt: String?): List<String> {
+        if (prompt.isNullOrBlank()) return emptyList()
+        val match = RECOMMEND_PROMPT_REGEX.find(prompt) ?: return emptyList()
+        val rawTargets = match.groupValues[1]
+            .replace(TRAILING_CONTEXT_REGEX, "")
+            .trim()
+        if (rawTargets.isBlank()) return emptyList()
+        val seen = LinkedHashSet<String>()
+        val results = mutableListOf<String>()
+        for (part in MUSCLE_SPLIT_REGEX.split(rawTargets)) {
+            val clean = normalizeMuscleGroupLabel(part)
+            if (clean.isNotBlank() && seen.add(clean.lowercase())) {
+                results.add(clean)
+            }
+        }
+        return results
+    }
+
+    fun buildRecommendationActions(card: AiActionCard.WorkoutConsultation): List<ConsultationRecommendationAction> {
+        val seenMuscles = LinkedHashSet<String>()
+        val targetMuscles = mutableListOf<String>()
+
+        card.undertrainedMuscles.forEach { raw ->
+            val clean = normalizeMuscleGroupLabel(raw)
+            if (clean.isNotBlank() && seenMuscles.add(clean.lowercase())) {
+                targetMuscles.add(clean)
+            }
+        }
+        if (targetMuscles.isEmpty()) {
+            extractMuscleGroupsFromPrompt(card.suggestedActionPrompt).forEach { muscle ->
+                if (seenMuscles.add(muscle.lowercase())) {
+                    targetMuscles.add(muscle)
+                }
+            }
+        }
+
+        val actions = targetMuscles.map { muscle ->
+            ConsultationRecommendationAction(
+                key = muscleActionKey(muscle),
+                label = buildMuscleRecommendationButtonLabel(muscle),
+                prompt = buildMuscleRecommendationPrompt(muscle),
+                targetMuscleGroup = muscle
+            )
+        }.toMutableList()
+
+        val suggested = card.suggestedActionPrompt?.trim()?.takeIf { it.isNotBlank() }
+        if (suggested != null) {
+            val isRecommendForPattern = RECOMMEND_PROMPT_REGEX.containsMatchIn(suggested)
+            if (actions.isEmpty() || !isRecommendForPattern) {
+                actions.add(
+                    ConsultationRecommendationAction(
+                        key = "prompt:$suggested",
+                        label = suggested,
+                        prompt = suggested,
+                        targetMuscleGroup = null
+                    )
+                )
+            }
+        }
+        return actions
+    }
+
+    fun extractMarkdownRecommendationActions(markdown: String): List<ConsultationRecommendationAction> {
+        if (markdown.isBlank()) return emptyList()
+        val seen = LinkedHashSet<String>()
+        val actions = mutableListOf<ConsultationRecommendationAction>()
+        var inCodeBlock = false
+        for (rawLine in markdown.lines()) {
+            val trimmed = rawLine.trim()
+            if (trimmed.startsWith("```")) {
+                inCodeBlock = !inCodeBlock
+                continue
+            }
+            if (inCodeBlock) continue
+            for (match in RECOMMEND_PROMPT_REGEX.findAll(trimmed)) {
+                val rawTargets = match.groupValues[1]
+                    .replace(TRAILING_CONTEXT_REGEX, "")
+                    .trim()
+                if (rawTargets.isBlank()) continue
+                for (part in MUSCLE_SPLIT_REGEX.split(rawTargets)) {
+                    val clean = normalizeMuscleGroupLabel(part)
+                    if (clean.isNotBlank() && seen.add(clean.lowercase())) {
+                        actions.add(
+                            ConsultationRecommendationAction(
+                                key = muscleActionKey(clean),
+                                label = buildMuscleRecommendationButtonLabel(clean),
+                                prompt = buildMuscleRecommendationPrompt(clean),
+                                targetMuscleGroup = clean
+                            )
+                        )
+                    }
+                }
+            }
+        }
+        return actions
+    }
+}
+
+@Composable
+internal fun ConsultationRecommendationButton(
+    label: String,
+    loadingLabel: String,
+    isLoading: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val appColors = LocalAppColors.current
+    val interactionSource = remember { MutableInteractionSource() }
+    val isHovered by interactionSource.collectIsHoveredAsState()
+    val isPressed by interactionSource.collectIsPressedAsState()
+
+    val containerColor = when {
+        isLoading -> appColors.accent.copy(alpha = 0.16f)
+        !enabled -> appColors.surface.copy(alpha = 0.55f)
+        isPressed -> appColors.accent.copy(alpha = 0.24f)
+        isHovered -> appColors.accent.copy(alpha = 0.14f)
+        else -> appColors.accent.copy(alpha = 0.06f)
+    }
+    val borderColor = when {
+        isLoading -> appColors.accent
+        !enabled -> appColors.border.copy(alpha = 0.55f)
+        isPressed || isHovered -> appColors.accent
+        else -> appColors.accent.copy(alpha = 0.8f)
+    }
+    val contentColor = when {
+        isLoading -> appColors.accent
+        !enabled -> appColors.secondaryText.copy(alpha = 0.7f)
+        else -> appColors.accent
+    }
+
+    OutlinedButton(
+        onClick = onClick,
+        enabled = enabled,
+        interactionSource = interactionSource,
+        modifier = modifier
+            .fillMaxWidth()
+            .defaultMinSize(minHeight = 44.dp)
+            .semantics { role = Role.Button }
+            .pointerHoverIcon(if (enabled) PointerIcon.Hand else PointerIcon.Default),
+        shape = RoundedCornerShape(10.dp),
+        border = BorderStroke(if (isHovered || isPressed || isLoading) 1.5.dp else 1.dp, borderColor),
+        colors = ButtonDefaults.outlinedButtonColors(
+            containerColor = containerColor,
+            contentColor = contentColor,
+            disabledContainerColor = containerColor,
+            disabledContentColor = contentColor
+        ),
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp)
+    ) {
+        if (isLoading) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(14.dp),
+                strokeWidth = 2.dp,
+                color = contentColor
+            )
+        } else {
+            Icon(
+                imageVector = Icons.Default.AutoAwesome,
+                contentDescription = null,
+                tint = contentColor,
+                modifier = Modifier.size(15.dp)
+            )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+            text = if (isLoading) loadingLabel else label,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = contentColor,
+            maxLines = 2,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
     }
 }

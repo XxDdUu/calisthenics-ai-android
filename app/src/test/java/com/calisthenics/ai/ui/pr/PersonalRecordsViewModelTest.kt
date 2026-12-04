@@ -233,5 +233,29 @@ class PersonalRecordsViewModelTest {
         assertNull(viewModel.uiState.value.sharingPr)
         assertTrue(viewModel.uiState.value.successMessage.orEmpty().contains("Coach Sarah"))
     }
+
+    @Test
+    fun tracksExerciseLoadingFailureAndRetriesSuccessfully() = runTest {
+        coEvery { exerciseRepository.getExercises() } returnsMany listOf(
+            Result.failure(RuntimeException("Catalog timeout")),
+            Result.success(listOf(pullUpExercise))
+        )
+        coEvery { analyticsRepository.getUserPersonalRecords() } returns Result.success(listOf(pr1))
+        coEvery { analyticsRepository.getPrHistory(any()) } returns Result.success(emptyList())
+
+        val viewModel = PersonalRecordsViewModel(analyticsRepository, exerciseRepository)
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isLoadingExercises)
+        assertTrue(viewModel.uiState.value.exercises.isEmpty())
+        assertEquals("Catalog timeout", viewModel.uiState.value.exercisesError)
+
+        viewModel.retryLoadExercises()
+        advanceUntilIdle()
+
+        assertFalse(viewModel.uiState.value.isLoadingExercises)
+        assertNull(viewModel.uiState.value.exercisesError)
+        assertEquals(listOf(pullUpExercise), viewModel.uiState.value.exercises)
+    }
 }
 

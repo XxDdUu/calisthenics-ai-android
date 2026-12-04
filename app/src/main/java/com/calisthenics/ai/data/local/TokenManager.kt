@@ -297,6 +297,8 @@ open class TokenManager @Inject constructor(@ApplicationContext context: Context
         editor.remove(keyAccountRole(userId))
         editor.remove(keyAccountGender(userId))
         editor.remove(keyAccountOnboardingStatus(userId))
+        editor.remove(keyAccountFitnessGoals(userId))
+        editor.remove(keyAccountTrainingStyle(userId))
         editor.remove(keyAccountLastActive(userId))
 
         if (wasActive) {
@@ -361,6 +363,59 @@ open class TokenManager @Inject constructor(@ApplicationContext context: Context
     open fun getAccountOnboardingStatus(userId: Long): String? {
         if (userId <= 0L) return null
         return preferences.getString(keyAccountOnboardingStatus(userId), null)
+    }
+
+    open fun saveAccountFitnessGoals(userId: Long, goals: List<String>) {
+        if (userId <= 0L) return
+        val editor = preferences.edit()
+        val normalized = goals.mapNotNull { it.trim().takeIf(String::isNotBlank) }.distinct()
+        if (normalized.isNotEmpty()) {
+            editor.putString(keyAccountFitnessGoals(userId), normalized.joinToString(","))
+        } else {
+            editor.remove(keyAccountFitnessGoals(userId))
+        }
+        editor.apply()
+    }
+
+    open fun getAccountFitnessGoals(userId: Long): List<String> {
+        if (userId <= 0L) return emptyList()
+        val raw = preferences.getString(keyAccountFitnessGoals(userId), null) ?: return emptyList()
+        return raw.split(",").mapNotNull { it.trim().takeIf(String::isNotBlank) }.distinct()
+    }
+
+    open fun saveAccountFitnessGoalsOnboardingCompleted(userId: Long, completed: Boolean) {
+        if (userId <= 0L) return
+        val editor = preferences.edit()
+        if (completed) {
+            editor.putString(keyAccountFitnessGoalsOnboardingCompleted(userId), "true")
+        } else {
+            editor.remove(keyAccountFitnessGoalsOnboardingCompleted(userId))
+        }
+        editor.apply()
+    }
+
+    open fun isAccountFitnessGoalsOnboardingCompleted(userId: Long): Boolean {
+        if (userId <= 0L) return false
+        return preferences.getString(keyAccountFitnessGoalsOnboardingCompleted(userId), null) == "true"
+    }
+
+    open fun saveAccountTrainingStyle(userId: Long, trainingStyle: String?) {
+        if (userId <= 0L) return
+        val editor = preferences.edit()
+        val normalized = trainingStyle?.trim()?.uppercase()?.takeIf {
+            it == "CALISTHENICS" || it == "GYM" || it == "HYBRID"
+        }
+        if (normalized != null) {
+            editor.putString(keyAccountTrainingStyle(userId), normalized)
+        } else {
+            editor.remove(keyAccountTrainingStyle(userId))
+        }
+        editor.apply()
+    }
+
+    open fun getAccountTrainingStyle(userId: Long): String? {
+        if (userId <= 0L) return null
+        return preferences.getString(keyAccountTrainingStyle(userId), null)
     }
 
     open fun deactivateActiveSession() {
@@ -491,6 +546,9 @@ open class TokenManager @Inject constructor(@ApplicationContext context: Context
     private fun keyAccountRole(id: Long) = "account_${id}_role"
     private fun keyAccountGender(id: Long) = "account_${id}_gender"
     private fun keyAccountOnboardingStatus(id: Long) = "account_${id}_onboarding_status"
+    private fun keyAccountFitnessGoals(id: Long) = "account_${id}_fitness_goals"
+    private fun keyAccountTrainingStyle(id: Long) = "account_${id}_training_style"
+    private fun keyAccountFitnessGoalsOnboardingCompleted(id: Long) = "account_${id}_fitness_goals_onboarding_completed"
     private fun keyAccountLastActive(id: Long) = "account_${id}_last_active"
 
     private fun decodeBase64UrlSafe(encoded: String): ByteArray {

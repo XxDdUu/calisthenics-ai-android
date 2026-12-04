@@ -46,6 +46,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -69,10 +70,11 @@ fun UnfinishedWorkoutBubbleHost(
 ) {
     val state by viewModel.state.collectAsState()
 
-    // Do not show bubble on workout session itself or during auth/splash flows
+    // Do not show bubble on workout session itself or during onboarding/auth/splash flows
     val shouldHideOnCurrentRoute = currentRoute == null ||
         currentRoute.startsWith("workout_session") ||
         currentRoute.startsWith("workout_summary") ||
+        currentRoute.startsWith("onboarding") ||
         currentRoute == "splash" ||
         currentRoute.startsWith("auth") ||
         currentRoute.startsWith("password_reset") ||
@@ -240,7 +242,9 @@ fun UnfinishedWorkoutBubble(
                             }
                             IconButton(
                                 onClick = onDismiss,
-                                modifier = Modifier.size(28.dp)
+                                modifier = Modifier
+                                    .size(28.dp)
+                                    .testTag("unfinished_workout_bubble_dismiss")
                             ) {
                                 Icon(
                                     imageVector = Icons.Default.Close,

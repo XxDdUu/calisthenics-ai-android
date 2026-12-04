@@ -118,6 +118,7 @@ import com.calisthenics.ai.ui.components.InfoRow
 import com.calisthenics.ai.ui.components.PillBadge
 import com.calisthenics.ai.ui.components.StatCard
 import com.calisthenics.ai.ui.components.UserAvatar
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.components.localizedLabel
 import com.calisthenics.ai.ui.navigation.FloatingBottomBarDefaults
 import com.calisthenics.ai.ui.theme.Accent
@@ -279,6 +280,7 @@ fun ProfileScreen(
                         tint = SecondaryText
                     )
                 }
+                SidebarMenuIconButton()
             }
         }
 

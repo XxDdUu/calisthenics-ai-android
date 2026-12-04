@@ -24,7 +24,8 @@ data class ClientProfileDto(
     @SerializedName("connectedCoach") val connectedCoach: ConnectedCoachSummaryDto? = null,
     @SerializedName("createdAt") val createdAt: String? = null,
     @SerializedName("updatedAt") val updatedAt: String? = null,
-    @SerializedName("gender") val gender: String? = null
+    @SerializedName("gender") val gender: String? = null,
+    @SerializedName("trainingStyle") val trainingStyle: String? = null
 )
 
 data class ConnectedCoachSummaryDto(
@@ -50,7 +51,8 @@ data class ClientProfileRequestDto(
     @SerializedName("coachingLanguage") val coachingLanguage: String? = null,
     @SerializedName("heightCm") val heightCm: Double? = null,
     @SerializedName("weightKg") val weightKg: Double? = null,
-    @SerializedName("gender") val gender: String? = null
+    @SerializedName("gender") val gender: String? = null,
+    @SerializedName("trainingStyle") val trainingStyle: String? = null
 )
 
 data class ClientTrainingOverviewDto(

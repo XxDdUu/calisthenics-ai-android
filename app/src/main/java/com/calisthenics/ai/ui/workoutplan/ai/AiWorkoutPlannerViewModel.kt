@@ -6,12 +6,13 @@ import androidx.lifecycle.viewModelScope
 import com.calisthenics.ai.R
 import com.calisthenics.ai.data.local.AccountSessionGuard
 import com.calisthenics.ai.data.local.AccountSessionManager
-import com.calisthenics.ai.data.local.GenderSessionStore
+import com.calisthenics.ai.data.local.FitnessGoalsSessionStore
 import com.calisthenics.ai.data.local.TokenManager
 import com.calisthenics.ai.data.network.ConnectivityMonitor
 import com.calisthenics.ai.data.remote.api.NetworkErrorParser
 import com.calisthenics.ai.domain.model.AiWorkoutPlanPreview
-import com.calisthenics.ai.domain.model.Gender
+import com.calisthenics.ai.domain.model.FitnessGoal
+import com.calisthenics.ai.domain.model.TrainingStyle
 import com.calisthenics.ai.domain.model.UserWorkoutPlan
 import com.calisthenics.ai.domain.repository.ProfileRepository
 import com.calisthenics.ai.domain.usecase.CommitAiWorkoutPlanUseCase
@@ -98,7 +99,8 @@ data class AiWorkoutPlannerUiState(
     @StringRes val errorResId: Int? = null,
     val errorFormatArg: String? = null,
     val committedPlan: UserWorkoutPlan? = null,
-    val gender: Gender? = null,
+    val fitnessGoals: List<FitnessGoal> = emptyList(),
+    val trainingStyle: TrainingStyle? = null,
     val generationStatus: GenerationStatus = GenerationStatus.IDLE,
     val chatMessages: List<ChatMessage> = emptyList(),
     val hasRevealedPlan: Boolean = false
@@ -112,9 +114,9 @@ class AiWorkoutPlannerViewModel @Inject constructor(
     private val getWorkoutPlansUseCase: GetWorkoutPlansUseCase,
     private val connectivityMonitor: ConnectivityMonitor,
     private val accountSessionManager: AccountSessionManager = AccountSessionManager(),
-    private val genderSessionStore: GenderSessionStore? = null,
     private val tokenManager: TokenManager? = null,
-    private val profileRepository: ProfileRepository? = null
+    private val profileRepository: ProfileRepository? = null,
+    private val fitnessGoalsSessionStore: FitnessGoalsSessionStore? = null
 ) : ViewModel() {
 
     private val _uiState = MutableStateFlow(AiWorkoutPlannerUiState())
@@ -134,13 +136,18 @@ class AiWorkoutPlannerViewModel @Inject constructor(
         }
     )
 
-    init {
+        init {
         sessionGuard.startObserving()
-        genderSessionStore?.state?.let { stateFlow ->
+        fitnessGoalsSessionStore?.state?.let { stateFlow ->
             viewModelScope.launch {
                 stateFlow.collect { sessionState ->
-                    if (sessionState?.gender != null) {
-                        _uiState.update { it.copy(gender = sessionState.gender) }
+                    if (sessionState != null) {
+                        _uiState.update { current ->
+                            current.copy(
+                                fitnessGoals = if (sessionState.goals.isNotEmpty()) sessionState.goals else current.fitnessGoals,
+                                trainingStyle = sessionState.trainingStyle ?: current.trainingStyle
+                            )
+                        }
                     }
                 }
             }
@@ -155,16 +162,21 @@ class AiWorkoutPlannerViewModel @Inject constructor(
         hasInitialized = true
         initializedClientId = clientId
 
-        val initialGender = genderSessionStore?.state?.value?.gender
+        val initialGoals = fitnessGoalsSessionStore?.state?.value?.goals?.takeIf { it.isNotEmpty() }
             ?: tokenManager?.getUserId()?.let { userId ->
-                Gender.fromApi(tokenManager.getAccountGender(userId))
+                tokenManager.getAccountFitnessGoals(userId).mapNotNull { FitnessGoal.fromApi(it) }
+            }.orEmpty()
+        val initialTrainingStyle = fitnessGoalsSessionStore?.state?.value?.trainingStyle
+            ?: tokenManager?.getUserId()?.let { userId ->
+                TrainingStyle.fromApi(tokenManager.getAccountTrainingStyle(userId))
             }
 
         _uiState.update {
             AiWorkoutPlannerUiState(
                 clientId = clientId,
                 clientName = clientName,
-                gender = initialGender
+                fitnessGoals = initialGoals,
+                trainingStyle = initialTrainingStyle
             )
         }
 
@@ -178,10 +190,12 @@ class AiWorkoutPlannerViewModel @Inject constructor(
                     }
                     profileResult.getOrNull()?.let { profile ->
                         val level = profile.experienceLevel?.takeIf { it.isNotBlank() }?.uppercase()
+                        val profileGoals = FitnessGoal.parseGoals(profile.primaryGoals)
                         _uiState.update { current ->
                             current.copy(
                                 fitnessLevel = level ?: current.fitnessLevel,
-                                gender = current.gender ?: profile.gender
+                                fitnessGoals = current.fitnessGoals.ifEmpty { profileGoals },
+                                trainingStyle = current.trainingStyle ?: profile.trainingStyle
                             )
                         }
                     }
@@ -317,7 +331,9 @@ class AiWorkoutPlannerViewModel @Inject constructor(
                     fitnessLevel = current.fitnessLevel,
                     preferredSplit = null,
                     startDate = startDateStr,
-                    durationWeeks = current.durationWeeks
+                    durationWeeks = current.durationWeeks,
+                    fitnessGoals = current.fitnessGoals.map { it.apiValue }.takeIf { it.isNotEmpty() },
+                    trainingStyle = current.trainingStyle?.apiValue
                 ).onSuccess { preview ->
                     statusJob.cancel()
                     val aiMessage = ChatMessage(
@@ -633,16 +649,16 @@ class AiWorkoutPlannerViewModel @Inject constructor(
     }
 
     fun reset() {
-        val initialGender = genderSessionStore?.state?.value?.gender
+        val initialGoals = fitnessGoalsSessionStore?.state?.value?.goals?.takeIf { it.isNotEmpty() }
             ?: tokenManager?.getUserId()?.let { userId ->
-                Gender.fromApi(tokenManager.getAccountGender(userId))
-            }
+                tokenManager.getAccountFitnessGoals(userId).mapNotNull { FitnessGoal.fromApi(it) }
+            }.orEmpty()
         _uiState.update {
             AiWorkoutPlannerUiState(
                 clientId = it.clientId,
                 clientName = it.clientName,
                 fitnessLevel = it.fitnessLevel,
-                gender = initialGender ?: it.gender
+                fitnessGoals = initialGoals.ifEmpty { it.fitnessGoals }
             )
         }
     }

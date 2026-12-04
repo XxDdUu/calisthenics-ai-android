@@ -42,6 +42,12 @@ abstract class RepositoryModule {
 
     @Binds
     @Singleton
+    abstract fun bindExerciseTreeRepository(
+        impl: com.calisthenics.ai.data.repository.ExerciseTreeRepositoryImpl
+    ): com.calisthenics.ai.domain.repository.ExerciseTreeRepository
+
+    @Binds
+    @Singleton
     abstract fun bindWorkoutPlanRepository(
         impl: WorkoutPlanRepositoryImpl
     ): WorkoutPlanRepository
@@ -123,4 +129,10 @@ abstract class RepositoryModule {
     abstract fun bindReportRepository(
         impl: com.calisthenics.ai.data.repository.ReportRepositoryImpl
     ): com.calisthenics.ai.domain.repository.ReportRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindRecoveryRepository(
+        impl: com.calisthenics.ai.data.repository.RecoveryRepositoryImpl
+    ): com.calisthenics.ai.domain.repository.RecoveryRepository
 }

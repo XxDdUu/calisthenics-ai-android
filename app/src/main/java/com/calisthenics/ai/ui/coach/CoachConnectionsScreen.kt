@@ -92,6 +92,7 @@ import com.calisthenics.ai.ui.components.InfoRow
 import com.calisthenics.ai.ui.components.PillBadge
 import com.calisthenics.ai.ui.components.StatCard
 import com.calisthenics.ai.ui.components.UserAvatar
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.report.ReportUserSheet
 import com.calisthenics.ai.ui.review.CoachReviewsSection
 import com.calisthenics.ai.ui.review.RatingChip
@@ -165,23 +166,26 @@ fun CoachConnectionsScreen(
                     modifier = Modifier.padding(top = 4.dp)
                 )
             }
-            IconButton(
-                onClick = viewModel::refreshAll,
-                enabled = !state.isLoading && !state.isRefreshing
-            ) {
-                if (state.isRefreshing) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(20.dp),
-                        color = Accent,
-                        strokeWidth = 2.dp
-                    )
-                } else {
-                    Icon(
-                        imageVector = Icons.Default.Refresh,
-                        contentDescription = stringResource(R.string.loc_reload_all),
-                        tint = Accent
-                    )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                IconButton(
+                    onClick = viewModel::refreshAll,
+                    enabled = !state.isLoading && !state.isRefreshing
+                ) {
+                    if (state.isRefreshing) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(20.dp),
+                            color = Accent,
+                            strokeWidth = 2.dp
+                        )
+                    } else {
+                        Icon(
+                            imageVector = Icons.Default.Refresh,
+                            contentDescription = stringResource(R.string.loc_reload_all),
+                            tint = Accent
+                        )
+                    }
                 }
+                SidebarMenuIconButton()
             }
         }
         Spacer(modifier = Modifier.height(12.dp))

@@ -60,6 +60,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import com.calisthenics.ai.R
 import com.calisthenics.ai.ui.locale.AppLanguage
 import com.calisthenics.ai.ui.locale.LanguageViewModel
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.Accent
 import com.calisthenics.ai.ui.theme.Border
 import com.calisthenics.ai.ui.theme.Elevated
@@ -112,6 +113,9 @@ fun SettingsScreen(
                             tint = PrimaryText
                         )
                     }
+                },
+                actions = {
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background

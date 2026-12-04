@@ -1,5 +1,6 @@
 package com.calisthenics.ai.data.repository
 
+import com.calisthenics.ai.data.local.FitnessGoalsSessionStore
 import com.calisthenics.ai.data.local.GenderSessionStore
 import com.calisthenics.ai.data.local.OnboardingSessionStore
 import com.calisthenics.ai.data.local.TokenManager
@@ -9,9 +10,11 @@ import com.calisthenics.ai.data.remote.dto.AuthResponseDto
 import com.calisthenics.ai.data.remote.dto.LoginRequestDto
 import com.calisthenics.ai.data.remote.dto.RegisterRequestDto
 import com.calisthenics.ai.domain.model.AuthToken
+import com.calisthenics.ai.domain.model.FitnessGoal
 import com.calisthenics.ai.domain.model.Gender
 import com.calisthenics.ai.domain.model.OnboardingStatus
 import com.calisthenics.ai.domain.model.SavedAccount
+import com.calisthenics.ai.domain.model.TrainingStyle
 import com.calisthenics.ai.domain.model.UserProfile
 import com.calisthenics.ai.domain.repository.AuthRepository
 import com.calisthenics.ai.domain.repository.PasswordResetAuthorization
@@ -22,7 +25,8 @@ class AuthRepositoryImpl @Inject constructor(
     private val remoteAuthDataSource: RemoteAuthDataSource,
     private val tokenManager: TokenManager,
     private val genderSessionStore: GenderSessionStore = GenderSessionStore(),
-    private val onboardingSessionStore: OnboardingSessionStore = OnboardingSessionStore()
+    private val onboardingSessionStore: OnboardingSessionStore = OnboardingSessionStore(),
+    private val fitnessGoalsSessionStore: FitnessGoalsSessionStore = FitnessGoalsSessionStore()
 ) : AuthRepository {
 
     private fun persistAuthResponse(response: AuthResponseDto): AuthToken {
@@ -165,6 +169,64 @@ class AuthRepositoryImpl @Inject constructor(
         return OnboardingStatus.fromApi(tokenManager.getAccountOnboardingStatus(id))
     }
 
+    override fun getCachedFitnessGoals(userId: Long?): List<FitnessGoal> {
+        val id = userId ?: tokenManager.getUserId() ?: return emptyList()
+        return tokenManager.getAccountFitnessGoals(id).mapNotNull { FitnessGoal.fromApi(it) }
+    }
+
+    override fun saveCachedFitnessGoals(goals: Collection<FitnessGoal>, userId: Long?) {
+        val id = userId ?: tokenManager.getUserId() ?: return
+        val distinctGoals = goals.distinct()
+        tokenManager.saveAccountFitnessGoals(id, distinctGoals.map { it.apiValue })
+        val completed = tokenManager.isAccountFitnessGoalsOnboardingCompleted(id)
+        val cachedStyle = getCachedTrainingStyle(id)
+        fitnessGoalsSessionStore.publish(
+            userId = id,
+            goals = distinctGoals,
+            isOnboardingCompleted = completed,
+            isBackendConfirmed = true,
+            trainingStyle = cachedStyle
+        )
+    }
+
+    override fun getCachedTrainingStyle(userId: Long?): TrainingStyle? {
+        val id = userId ?: tokenManager.getUserId() ?: return null
+        return TrainingStyle.fromApi(tokenManager.getAccountTrainingStyle(id))
+    }
+
+    override fun saveCachedTrainingStyle(trainingStyle: TrainingStyle?, userId: Long?) {
+        val id = userId ?: tokenManager.getUserId() ?: return
+        tokenManager.saveAccountTrainingStyle(id, trainingStyle?.apiValue)
+        val cachedGoals = getCachedFitnessGoals(id)
+        val completed = tokenManager.isAccountFitnessGoalsOnboardingCompleted(id)
+        fitnessGoalsSessionStore.publish(
+            userId = id,
+            goals = cachedGoals,
+            isOnboardingCompleted = completed,
+            isBackendConfirmed = true,
+            trainingStyle = trainingStyle
+        )
+    }
+
+    override fun isFitnessGoalsOnboardingCompleted(userId: Long?): Boolean {
+        val id = userId ?: tokenManager.getUserId() ?: return false
+        return tokenManager.isAccountFitnessGoalsOnboardingCompleted(id)
+    }
+
+    override fun setFitnessGoalsOnboardingCompleted(completed: Boolean, userId: Long?) {
+        val id = userId ?: tokenManager.getUserId() ?: return
+        tokenManager.saveAccountFitnessGoalsOnboardingCompleted(id, completed)
+        val cachedGoals = getCachedFitnessGoals(id)
+        val cachedStyle = getCachedTrainingStyle(id)
+        fitnessGoalsSessionStore.publish(
+            userId = id,
+            goals = cachedGoals,
+            isOnboardingCompleted = completed,
+            isBackendConfirmed = true,
+            trainingStyle = cachedStyle
+        )
+    }
+
     override fun getCachedGender(userId: Long?): Gender? {
         val id = userId ?: tokenManager.getUserId() ?: return null
         return Gender.fromApi(tokenManager.getAccountGender(id))
@@ -198,11 +260,13 @@ class AuthRepositoryImpl @Inject constructor(
     override fun clearAuth() {
         tokenManager.clear()
         genderSessionStore.clear()
+        fitnessGoalsSessionStore.clear()
     }
 
     override fun deactivateActiveSession() {
         tokenManager.deactivateActiveSession()
         genderSessionStore.clear()
+        fitnessGoalsSessionStore.clear()
     }
 
     override fun getSavedAccounts(): List<SavedAccount> {
@@ -235,10 +299,24 @@ class AuthRepositoryImpl @Inject constructor(
             genderSessionStore.publish(response.userId, Gender.fromApi(response.gender), isBackendConfirmed = true)
             tokenManager.saveAccountOnboardingStatus(response.userId, response.onboardingStatus)
             onboardingSessionStore.publish(response.userId, OnboardingStatus.fromApi(response.onboardingStatus), isBackendConfirmed = true)
+            fitnessGoalsSessionStore.publish(
+                userId = response.userId,
+                goals = getCachedFitnessGoals(response.userId),
+                isOnboardingCompleted = isFitnessGoalsOnboardingCompleted(response.userId),
+                isBackendConfirmed = false,
+                trainingStyle = getCachedTrainingStyle(response.userId)
+            )
         } else {
             genderSessionStore.clear()
             val cachedStatus = getCachedOnboardingStatus(userId)
             onboardingSessionStore.publish(userId, cachedStatus, isBackendConfirmed = false)
+            fitnessGoalsSessionStore.publish(
+                userId = userId,
+                goals = getCachedFitnessGoals(userId),
+                isOnboardingCompleted = isFitnessGoalsOnboardingCompleted(userId),
+                isBackendConfirmed = false,
+                trainingStyle = getCachedTrainingStyle(userId)
+            )
         }
 
         tokenManager.getActiveAccount()

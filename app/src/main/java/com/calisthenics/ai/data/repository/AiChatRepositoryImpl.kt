@@ -97,6 +97,26 @@ class AiChatRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun sendMessageWithExerciseContext(
+        conversationId: Long,
+        message: String,
+        exerciseId: Long?,
+        timezone: String?
+    ): Result<AiMessage> {
+        return runCatching {
+            api.sendAiMessage(
+                id = conversationId,
+                request = SendAiMessageRequestDto(
+                    message = message,
+                    timezone = timezone,
+                    exerciseId = exerciseId
+                )
+            ).toDomain()
+        }.recoverCatching {
+            throw Exception(NetworkErrorParser.toUserMessage(it), it)
+        }
+    }
+
     override suspend fun sendQuickMessage(
         message: String,
         timezone: String?
@@ -113,6 +133,24 @@ class AiChatRepositoryImpl @Inject constructor(
                     message = message,
                     timezone = timezone,
                     selectedDayOfWeek = selectedDayOfWeek
+                )
+            ).toDomain()
+        }.recoverCatching {
+            throw Exception(NetworkErrorParser.toUserMessage(it), it)
+        }
+    }
+
+    override suspend fun sendQuickMessageWithExerciseContext(
+        message: String,
+        exerciseId: Long?,
+        timezone: String?
+    ): Result<AiMessage> {
+        return runCatching {
+            api.sendQuickAiMessage(
+                request = SendAiMessageRequestDto(
+                    message = message,
+                    timezone = timezone,
+                    exerciseId = exerciseId
                 )
             ).toDomain()
         }.recoverCatching {

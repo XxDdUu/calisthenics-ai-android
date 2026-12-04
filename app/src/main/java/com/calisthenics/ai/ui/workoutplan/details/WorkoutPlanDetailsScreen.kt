@@ -92,12 +92,14 @@ import com.calisthenics.ai.domain.model.UserWorkoutPlanExercise
 import com.calisthenics.ai.domain.model.WorkoutDayOfWeek
 import com.calisthenics.ai.domain.model.WorkoutSessionType
 import com.calisthenics.ai.ui.components.ErrorView
+import com.calisthenics.ai.ui.components.ExerciseCatalogSearchContent
 import com.calisthenics.ai.ui.components.LoadingView
 import com.calisthenics.ai.ui.components.anatomy.ExerciseMuscleTargetSection
 import com.calisthenics.ai.ui.exercise.CompactMuscleProfileChips
 import com.calisthenics.ai.ui.exercise.ExerciseMuscleAnatomyBottomSheet
 import com.calisthenics.ai.ui.media.ExerciseMediaBorder
 import com.calisthenics.ai.ui.media.ExerciseStoryViewer
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.Accent
 import com.calisthenics.ai.ui.theme.Border
 import com.calisthenics.ai.ui.theme.Elevated
@@ -150,6 +152,7 @@ fun WorkoutPlanDetailsScreen(
                             tint = Accent
                         )
                     }
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Ink,
@@ -1129,163 +1132,19 @@ fun AddEditExerciseBottomSheet(
 
             if (selectedExercise == null) {
                 // STEP 1: Search & Catalog Selection
-                OutlinedTextField(
-                    value = searchQuery,
-                    onValueChange = onSearchChange,
-                    placeholder = { Text(stringResource(R.string.loc_search_exercises_ellipsis), color = SecondaryText) },
-                    leadingIcon = {
-                        Icon(Icons.Default.Search, contentDescription = null, tint = SecondaryText)
-                    },
-                    singleLine = true,
-                    colors = OutlinedTextFieldDefaults.colors(
-                        focusedTextColor = PrimaryText,
-                        unfocusedTextColor = PrimaryText,
-                        focusedBorderColor = Accent,
-                        unfocusedBorderColor = Border,
-                        focusedContainerColor = Surface,
-                        unfocusedContainerColor = Surface
-                    ),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth()
+                ExerciseCatalogSearchContent(
+                    catalogExercises = catalogExercises,
+                    isLoadingCatalog = isLoadingCatalog,
+                    searchQuery = searchQuery,
+                    selectedCategory = selectedCategory,
+                    onSearchChange = onSearchChange,
+                    onCategorySelect = onCategorySelect,
+                    onSelectExercise = onSelectExercise,
+                    selectedRegionFilter = selectedRegionFilter,
+                    selectedMuscleFilter = selectedMuscleFilter,
+                    onRegionSelect = onRegionSelect,
+                    onMuscleSelect = onMuscleSelect
                 )
-
-                Spacer(modifier = Modifier.height(10.dp))
-
-                // Category Filter Chips
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = selectedCategory == null,
-                        onClick = { onCategorySelect(null) },
-                        label = { Text(stringResource(R.string.common_all)) },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent,
-                            selectedLabelColor = appColors.onAccent,
-                            containerColor = Surface,
-                            labelColor = SecondaryText
-                        )
-                    )
-                    ExerciseCategory.entries.filter { it != ExerciseCategory.UNKNOWN }.forEach { category ->
-                        FilterChip(
-                            selected = selectedCategory == category,
-                            onClick = { onCategorySelect(category) },
-                            label = { Text(category.name) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Accent,
-                                selectedLabelColor = appColors.onAccent,
-                                containerColor = Surface,
-                                labelColor = SecondaryText
-                            )
-                        )
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(6.dp))
-
-                // Muscle Region Filter Chips (Upper Body / Core / Lower Body)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    FilterChip(
-                        selected = selectedRegionFilter == null,
-                        onClick = { onRegionSelect(null) },
-                        label = { Text("All Regions") },
-                        colors = FilterChipDefaults.filterChipColors(
-                            selectedContainerColor = Accent,
-                            selectedLabelColor = appColors.onAccent,
-                            containerColor = Surface,
-                            labelColor = SecondaryText
-                        )
-                    )
-                    MuscleRegion.entries.forEach { region ->
-                        FilterChip(
-                            selected = selectedRegionFilter == region,
-                            onClick = { onRegionSelect(region) },
-                            label = { Text(region.displayName) },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Accent,
-                                selectedLabelColor = appColors.onAccent,
-                                containerColor = Surface,
-                                labelColor = SecondaryText
-                            )
-                        )
-                    }
-                }
-
-                if (selectedRegionFilter != null) {
-                    Spacer(modifier = Modifier.height(6.dp))
-                    val regionMuscles = CanonicalMuscleId.entries.filter { it.region == selectedRegionFilter }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        FilterChip(
-                            selected = selectedMuscleFilter == null,
-                            onClick = { onMuscleSelect(null) },
-                            label = { Text("Any Muscle") },
-                            colors = FilterChipDefaults.filterChipColors(
-                                selectedContainerColor = Accent.copy(alpha = 0.2f),
-                                selectedLabelColor = Accent,
-                                containerColor = Surface,
-                                labelColor = SecondaryText
-                            )
-                        )
-                        regionMuscles.forEach { muscle ->
-                            FilterChip(
-                                selected = selectedMuscleFilter == muscle,
-                                onClick = { onMuscleSelect(muscle) },
-                                label = { Text(muscle.displayName) },
-                                colors = FilterChipDefaults.filterChipColors(
-                                    selectedContainerColor = Accent.copy(alpha = 0.2f),
-                                    selectedLabelColor = Accent,
-                                    containerColor = Surface,
-                                    labelColor = SecondaryText
-                                )
-                            )
-                        }
-                    }
-                }
-
-                Spacer(modifier = Modifier.height(12.dp))
-
-                // Catalog List
-                if (isLoadingCatalog) {
-                    Box(modifier = Modifier.fillMaxWidth().height(200.dp), contentAlignment = Alignment.Center) {
-                        CircularProgressIndicator(color = Accent)
-                    }
-                } else if (catalogExercises.isEmpty()) {
-                    Box(modifier = Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
-                        Text(
-                            text = if (searchQuery.isNotBlank()) stringResource(R.string.loc_no_search_exercises, searchQuery)
-                            else stringResource(R.string.loc_no_exercises_available_period),
-                            color = SecondaryText,
-                            style = androidx.compose.material3.MaterialTheme.typography.bodyMedium
-                        )
-                    }
-                } else {
-                    LazyColumn(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .heightIn(min = 180.dp, max = 320.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
-                    ) {
-                        items(catalogExercises, key = { it.id }) { exercise ->
-                            CatalogExerciseItem(
-                                exercise = exercise,
-                                onSelect = { onSelectExercise(exercise) }
-                            )
-                        }
-                    }
-                }
             } else {
                 // STEP 2: Configure Exercise Parameters
                 Column(
@@ -1536,70 +1395,6 @@ fun AddEditExerciseBottomSheet(
                     }
                 }
                 }
-            }
-        }
-    }
-}
-
-@Composable
-fun CatalogExerciseItem(
-    exercise: Exercise,
-    onSelect: () -> Unit
-) {
-    val muscleProfile = exercise.muscleProfile
-    Card(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onSelect),
-        shape = RoundedCornerShape(14.dp),
-        colors = CardDefaults.cardColors(containerColor = Surface)
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = exercise.name,
-                    style = androidx.compose.material3.MaterialTheme.typography.bodyLarge.copy(
-                        fontWeight = FontWeight.Bold,
-                        color = PrimaryText
-                    ),
-                    modifier = Modifier.weight(1f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-
-                Spacer(modifier = Modifier.width(8.dp))
-
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Elevated)
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                ) {
-                    Text(
-                        text = exercise.difficulty.name,
-                        style = androidx.compose.material3.MaterialTheme.typography.labelSmall.copy(
-                            color = Accent,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    )
-                }
-            }
-
-            if (!muscleProfile.isEmpty || exercise.targetMuscles.isNotBlank()) {
-                CompactMuscleProfileChips(
-                    profile = muscleProfile,
-                    legacyTargetText = exercise.targetMuscles,
-                    maxSecondaryShown = 2
-                )
             }
         }
     }

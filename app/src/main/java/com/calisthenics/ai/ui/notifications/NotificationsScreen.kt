@@ -68,6 +68,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.calisthenics.ai.data.remote.dto.NotificationDto
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.Accent
 import com.calisthenics.ai.ui.theme.Border
 import com.calisthenics.ai.ui.theme.CardBackground
@@ -188,6 +189,7 @@ fun NotificationsScreen(
                             tint = SecondaryText
                         )
                     }
+                    SidebarMenuIconButton()
                 }
             )
         }

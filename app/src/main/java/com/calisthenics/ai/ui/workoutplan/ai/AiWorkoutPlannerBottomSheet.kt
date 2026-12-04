@@ -100,6 +100,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.delay
 import com.calisthenics.ai.ui.components.PillBadge
+import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -128,7 +129,7 @@ import com.calisthenics.ai.R
 import com.calisthenics.ai.domain.model.AiWorkoutExercisePreview
 import com.calisthenics.ai.domain.model.AiWorkoutPlanPreview
 import com.calisthenics.ai.domain.model.AiWorkoutSessionPreview
-import com.calisthenics.ai.domain.model.Gender
+import com.calisthenics.ai.domain.model.FitnessGoal
 import com.calisthenics.ai.domain.model.UserWorkoutPlan
 import com.calisthenics.ai.ui.components.aichat.MessageCopyButton
 import com.calisthenics.ai.ui.components.markdown.AiMarkdownText
@@ -219,6 +220,9 @@ fun AiWorkoutPlannerScreen(
                             tint = PrimaryText
                         )
                     }
+                },
+                actions = {
+                    SidebarMenuIconButton()
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = Ink,
@@ -398,7 +402,7 @@ private fun ChatInputScreen(
             // Welcome message when no messages
             if (uiState.chatMessages.isEmpty()) {
                 item {
-                    WelcomeSection(gender = uiState.gender)
+                    WelcomeSection()
                 }
             } else {
                 items(
@@ -424,7 +428,7 @@ private fun ChatInputScreen(
         if (uiState.chatMessages.isEmpty() && !uiState.isGenerating) {
             Box(modifier = Modifier.padding(horizontal = 20.dp)) {
                 SuggestionChipsRow(
-                    gender = uiState.gender,
+                    fitnessGoals = uiState.fitnessGoals,
                     onApplyPreset = onApplyPreset,
                     onGenerate = onGenerate
                 )
@@ -446,7 +450,7 @@ private fun ChatInputScreen(
 }
 
 @Composable
-private fun WelcomeSection(gender: Gender?) {
+private fun WelcomeSection() {
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -490,34 +494,29 @@ private fun WelcomeSection(gender: Gender?) {
 
 @Composable
 private fun SuggestionChipsRow(
-    gender: Gender?,
+    fitnessGoals: List<FitnessGoal>,
     onApplyPreset: (String) -> Unit,
     onGenerate: () -> Unit
 ) {
-    val suggestions = when (gender) {
-        Gender.MALE -> listOf(
-            "Build upper body strength – 4 weeks, starting today",
-            "Develop chest & shoulders – 6 weeks, starting next Monday",
-            "Build bigger arms – 4 weeks, starting today",
-            "Build core strength – 4 weeks, starting today",
-            "Learn calisthenics skills – 8 weeks, starting today",
-            "Build a full body plan – 4 weeks, starting next Monday"
-        )
-        Gender.FEMALE -> listOf(
-            "Build & strengthen glutes – 6 weeks, starting today",
-            "Tone legs & lower body – 4 weeks, starting today",
-            "Strengthen core & abs – 4 weeks, starting today",
-            "Improve full body fitness – 4 weeks, starting next Monday",
-            "Improve flexibility & mobility – 6 weeks, starting today",
-            "Create a full body workout – 4 weeks, starting today"
-        )
-        null -> listOf(
-            "Build a full body plan – 4 weeks, starting today",
-            "Build upper body strength – 4 weeks, starting today",
-            "Improve core strength – 4 weeks, starting today",
-            "Increase flexibility – 6 weeks, starting today"
-        )
+    val defaultSuggestions = listOf(
+        "Build muscle & strength – 4 weeks, starting today",
+        "Learn calisthenics skills – 8 weeks, starting today",
+        "Develop glutes & lower body – 6 weeks, starting today",
+        "Improve flexibility & mobility – 6 weeks, starting today",
+        "Lose fat & improve conditioning – 4 weeks, starting today",
+        "Improve general fitness – 4 weeks, starting next Monday"
+    )
+    val goalSuggestions = fitnessGoals.map { goal ->
+        when (goal) {
+            FitnessGoal.BUILD_MUSCLE_STRENGTH -> "Build muscle & strength – 4 weeks, starting today"
+            FitnessGoal.LEARN_CALISTHENICS_SKILLS -> "Learn calisthenics skills – 8 weeks, starting today"
+            FitnessGoal.DEVELOP_GLUTES_LOWER_BODY -> "Develop glutes & lower body – 6 weeks, starting today"
+            FitnessGoal.IMPROVE_FLEXIBILITY -> "Improve flexibility & mobility – 6 weeks, starting today"
+            FitnessGoal.LOSE_FAT_CONDITIONING -> "Lose fat & improve conditioning – 4 weeks, starting today"
+            FitnessGoal.IMPROVE_GENERAL_FITNESS -> "Improve general fitness – 4 weeks, starting next Monday"
+        }
     }
+    val suggestions = (goalSuggestions + defaultSuggestions).distinct()
 
     Row(
         modifier = Modifier

@@ -12,17 +12,22 @@ import com.calisthenics.ai.domain.model.WorkoutPlanChangePreview
 import com.calisthenics.ai.domain.model.WorkoutPlanPreviewStatus
 import com.calisthenics.ai.domain.repository.AiChatRepository
 import com.calisthenics.ai.domain.repository.ProfileRepository
+import com.calisthenics.ai.domain.repository.RecoveryRepository
 import com.calisthenics.ai.domain.repository.WorkoutPlanRepository
+import com.calisthenics.ai.ui.components.aichat.WorkoutConsultationActionHelper
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 
 data class AiChatUiState(
     val isLoading: Boolean = false,
     val isSending: Boolean = false,
+    val activeRecommendationMessageId: Long? = null,
+    val activeRecommendationKey: String? = null,
     val resolvingPreviewId: String? = null,
     val submittingRecommendationMessageId: Long? = null,
     val selectedRecommendationIdsByMessage: Map<Long, Set<Long>> = emptyMap(),
@@ -33,7 +38,10 @@ data class AiChatUiState(
     val messages: List<AiMessage> = emptyList(),
     val allConversations: List<AiConversationSummary> = emptyList(),
     val isHistorySheetOpen: Boolean = false,
-    val isDeleting: Boolean = false
+    val isDeleting: Boolean = false,
+    val busyRecoveryMessageId: Long? = null,
+    val recoveryNoticeByMessageId: Map<Long, String> = emptyMap(),
+    val pendingDeloadPreviewId: Long? = null
 )
 
 @HiltViewModel
@@ -41,14 +49,21 @@ class AiChatViewModel @Inject constructor(
     private val aiChatRepository: AiChatRepository,
     private val profileRepository: ProfileRepository? = null,
     private val workoutPlanRepository: WorkoutPlanRepository? = null,
+    private val recoveryRepository: RecoveryRepository? = null,
     private val accountSessionManager: AccountSessionManager = AccountSessionManager(),
     savedStateHandle: SavedStateHandle
 ) : ViewModel() {
 
     private val initialConversationId: Long? = savedStateHandle.get<Long>("conversationId")?.takeIf { it > 0L }
+    private val initialExerciseId: Long? = savedStateHandle.get<Long>("exerciseId")?.takeIf { it > 0L }
+    private var pendingInitialPrompt: String? = savedStateHandle.get<String>("initialPrompt")
+        ?.let { raw -> runCatching { java.net.URLDecoder.decode(raw, "UTF-8") }.getOrDefault(raw) }
+        ?.trim()
+        ?.takeIf { it.isNotBlank() }
 
     private val _uiState = MutableStateFlow(AiChatUiState(currentConversationId = initialConversationId))
     val uiState: StateFlow<AiChatUiState> = _uiState.asStateFlow()
+    private val tempMessageIdGenerator = AtomicLong(-1L)
 
     private val sessionGuard = AccountSessionGuard(
         parentScope = viewModelScope,
@@ -88,12 +103,14 @@ class AiChatViewModel @Inject constructor(
                                 error = null
                             )
                         }
+                        dispatchPendingInitialPromptIfReady()
                     }
                     .onFailure { error ->
                         if (!sessionGuard.isCurrentSession(captured)) return@onFailure
                         _uiState.update {
                             it.copy(isLoading = false, error = error.localizedMessage ?: "Failed to load conversation")
                         }
+                        dispatchPendingInitialPromptIfReady()
                     }
             } else {
                 // Fetch the latest conversation or ready for new messages
@@ -112,6 +129,7 @@ class AiChatViewModel @Inject constructor(
                                     error = null
                                 )
                             }
+                            dispatchPendingInitialPromptIfReady()
                         }
                     }
                     .onFailure {
@@ -125,6 +143,7 @@ class AiChatViewModel @Inject constructor(
                                 error = null
                             )
                         }
+                        dispatchPendingInitialPromptIfReady()
                     }
             }
         }
@@ -195,14 +214,74 @@ class AiChatViewModel @Inject constructor(
         }
     }
 
+    fun requestMuscleRecommendations(
+        muscleGroup: String,
+        sourceMessageId: Long? = null,
+        actionKey: String? = null
+    ) {
+        val cleanMuscle = WorkoutConsultationActionHelper.extractTargetMuscleGroup(muscleGroup)
+            ?: WorkoutConsultationActionHelper.normalizeMuscleGroupLabel(muscleGroup)
+        if (cleanMuscle.isBlank()) return
+        val key = actionKey ?: WorkoutConsultationActionHelper.muscleActionKey(cleanMuscle)
+        val prompt = WorkoutConsultationActionHelper.buildMuscleRecommendationPrompt(cleanMuscle)
+        sendMessageInternal(
+            text = prompt,
+            activeRecommendationMessageId = sourceMessageId,
+            activeRecommendationKey = key
+        )
+    }
+
+    fun sendFollowUpPrompt(
+        prompt: String,
+        sourceMessageId: Long? = null,
+        actionKey: String = prompt
+    ) {
+        sendMessageInternal(
+            text = prompt,
+            activeRecommendationMessageId = sourceMessageId,
+            activeRecommendationKey = actionKey
+        )
+    }
+
     fun sendMessage(text: String) {
+        sendMessageInternal(
+            text = text,
+            activeRecommendationMessageId = null,
+            activeRecommendationKey = null
+        )
+    }
+
+    private fun dispatchPendingInitialPromptIfReady() {
+        val prompt = pendingInitialPrompt ?: return
+        pendingInitialPrompt = null
+        sendMessageInternal(
+            text = prompt,
+            activeRecommendationMessageId = null,
+            activeRecommendationKey = null,
+            exerciseId = initialExerciseId
+        )
+    }
+
+    private fun sendMessageInternal(
+        text: String,
+        activeRecommendationMessageId: Long?,
+        activeRecommendationKey: String?,
+        exerciseId: Long? = null
+    ) {
         val trimmed = text.trim()
-        if (trimmed.isBlank() || _uiState.value.isSending || _uiState.value.resolvingPreviewId != null) return
+        val state = _uiState.value
+        if (trimmed.isBlank()
+            || state.isSending
+            || state.resolvingPreviewId != null
+            || state.submittingRecommendationMessageId != null
+        ) {
+            return
+        }
 
         sessionGuard.launchScoped { captured ->
             // Optimistically add user's message
             val tempUserMessage = AiMessage(
-                id = -System.currentTimeMillis(),
+                id = tempMessageIdGenerator.getAndDecrement(),
                 conversationId = _uiState.value.currentConversationId ?: 0L,
                 role = "user",
                 content = trimmed,
@@ -214,6 +293,8 @@ class AiChatViewModel @Inject constructor(
             _uiState.update {
                 it.copy(
                     isSending = true,
+                    activeRecommendationMessageId = activeRecommendationMessageId,
+                    activeRecommendationKey = activeRecommendationKey,
                     error = null,
                     messages = it.messages + tempUserMessage
                 )
@@ -221,9 +302,24 @@ class AiChatViewModel @Inject constructor(
 
             val conversationId = _uiState.value.currentConversationId
             val result = if (conversationId != null && conversationId > 0L) {
-                aiChatRepository.sendMessage(conversationId = conversationId, message = trimmed)
+                if (exerciseId != null && exerciseId > 0L) {
+                    aiChatRepository.sendMessageWithExerciseContext(
+                        conversationId = conversationId,
+                        message = trimmed,
+                        exerciseId = exerciseId
+                    )
+                } else {
+                    aiChatRepository.sendMessage(conversationId = conversationId, message = trimmed)
+                }
             } else {
-                aiChatRepository.sendQuickMessage(message = trimmed)
+                if (exerciseId != null && exerciseId > 0L) {
+                    aiChatRepository.sendQuickMessageWithExerciseContext(
+                        message = trimmed,
+                        exerciseId = exerciseId
+                    )
+                } else {
+                    aiChatRepository.sendQuickMessage(message = trimmed)
+                }
             }
 
             result.onSuccess { assistantMsg ->
@@ -231,11 +327,23 @@ class AiChatViewModel @Inject constructor(
                 _uiState.update { current ->
                     val existingWithoutTemp = current.messages.filter { m -> m.id != tempUserMessage.id }
                     val reconciledPrior = reconcilePriorPreviewsAfterMessage(existingWithoutTemp, assistantMsg)
+                    val candidateUserId = assistantMsg.id - 1L
+                    val resolvedUserId = if (
+                        candidateUserId > 0L &&
+                        candidateUserId != assistantMsg.id &&
+                        reconciledPrior.none { it.id == candidateUserId }
+                    ) {
+                        candidateUserId
+                    } else {
+                        tempUserMessage.id
+                    }
                     current.copy(
                         isSending = false,
+                        activeRecommendationMessageId = null,
+                        activeRecommendationKey = null,
                         currentConversationId = assistantMsg.conversationId,
                         messages = reconciledPrior +
-                                tempUserMessage.copy(id = assistantMsg.id - 1) +
+                                tempUserMessage.copy(id = resolvedUserId) +
                                 assistantMsg,
                         error = null
                     )
@@ -258,10 +366,14 @@ class AiChatViewModel @Inject constructor(
                 }
             }.onFailure { error ->
                 if (!sessionGuard.isCurrentSession(captured)) return@onFailure
-                _uiState.update {
-                    it.copy(
+                _uiState.update { current ->
+                    current.copy(
                         isSending = false,
-                        error = error.localizedMessage ?: "Failed to receive AI response. Please try again."
+                        activeRecommendationMessageId = null,
+                        activeRecommendationKey = null,
+                        messages = current.messages.filter { m -> m.id != tempUserMessage.id },
+                        error = error.localizedMessage?.takeIf { it.isNotBlank() }
+                            ?: "Failed to receive AI response. Please try again."
                     )
                 }
             }
@@ -564,5 +676,77 @@ class AiChatViewModel @Inject constructor(
 
     fun clearError() {
         _uiState.update { it.copy(error = null) }
+    }
+
+    fun createDeloadPlanFromRecoveryCard(
+        messageId: Long,
+        assessmentId: Long?,
+        sessionId: Long?
+    ) {
+        val repo = recoveryRepository ?: return
+        if (_uiState.value.busyRecoveryMessageId != null) return
+        sessionGuard.launchScoped { captured ->
+            _uiState.update { it.copy(busyRecoveryMessageId = messageId, error = null) }
+            repo.createDeloadPreview(
+                assessmentId = assessmentId,
+                sessionId = sessionId,
+                durationDays = 7
+            ).onSuccess { preview ->
+                if (!sessionGuard.isCurrentSession(captured)) return@onSuccess
+                _uiState.update {
+                    it.copy(
+                        busyRecoveryMessageId = null,
+                        pendingDeloadPreviewId = preview.adjustmentId
+                    )
+                }
+            }.onFailure { err ->
+                if (!sessionGuard.isCurrentSession(captured)) return@onFailure
+                _uiState.update {
+                    it.copy(
+                        busyRecoveryMessageId = null,
+                        error = err.localizedMessage ?: "Failed to create deload preview."
+                    )
+                }
+            }
+        }
+    }
+
+    fun startMonitoringFromRecoveryCard(
+        messageId: Long,
+        durationDays: Int
+    ) {
+        val repo = recoveryRepository ?: return
+        if (_uiState.value.busyRecoveryMessageId != null) return
+        val clamped = durationDays.coerceIn(3, 5)
+        val conversationId = _uiState.value.currentConversationId
+        sessionGuard.launchScoped { captured ->
+            _uiState.update { it.copy(busyRecoveryMessageId = messageId, error = null) }
+            repo.startMonitoring(
+                durationDays = clamped,
+                conversationId = conversationId
+            ).onSuccess { session ->
+                if (!sessionGuard.isCurrentSession(captured)) return@onSuccess
+                _uiState.update {
+                    it.copy(
+                        busyRecoveryMessageId = null,
+                        recoveryNoticeByMessageId = it.recoveryNoticeByMessageId + (
+                            messageId to "Monitoring started for ${session.durationDays} days. Your existing plan is unchanged — log a quick check-in each day."
+                            )
+                    )
+                }
+            }.onFailure { err ->
+                if (!sessionGuard.isCurrentSession(captured)) return@onFailure
+                _uiState.update {
+                    it.copy(
+                        busyRecoveryMessageId = null,
+                        error = err.localizedMessage ?: "Failed to start recovery monitoring."
+                    )
+                }
+            }
+        }
+    }
+
+    fun consumePendingDeloadPreviewId() {
+        _uiState.update { it.copy(pendingDeloadPreviewId = null) }
     }
 }
