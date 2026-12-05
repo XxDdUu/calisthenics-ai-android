@@ -655,7 +655,9 @@ class VideoAnalysisQaTest {
                     analyzeVideoUseCase = analyzeVideoUseCase,
                     analyzeImageUseCase = analyzeImageUseCase,
                     analysisRepository = analysisRepository
-                )
+                ).apply {
+                    ioDispatcher = testDispatcher
+                }
                 advanceUntilIdle()
 
                 viewModel.onVideoSelected(context, uri)
@@ -725,7 +727,9 @@ class VideoAnalysisQaTest {
                     analyzeVideoUseCase = analyzeVideoUseCase,
                     analyzeImageUseCase = analyzeImageUseCase,
                     analysisRepository = analysisRepository
-                )
+                ).apply {
+                    ioDispatcher = testDispatcher
+                }
                 advanceUntilIdle()
                 viewModel.onVideoSelected(context, uri)
 

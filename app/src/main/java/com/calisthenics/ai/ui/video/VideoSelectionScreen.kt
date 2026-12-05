@@ -344,7 +344,8 @@ fun VideoSelectionScreen(
             if (state.isUploading) {
                 UploadProgressCard(
                     activeStep = state.uploadStep,
-                    stageText = state.uploadStage
+                    stageText = state.uploadStage,
+                    uploadProgressFraction = state.uploadProgressFraction
                 )
             }
 
@@ -696,7 +697,8 @@ private fun VideoUriPreviewPlayerCard(
 @Composable
 private fun UploadProgressCard(
     activeStep: UploadProgressStep,
-    stageText: String
+    stageText: String,
+    uploadProgressFraction: Float = 0f
 ) {
     val appColors = LocalAppColors.current
     val orderedSteps = listOf(
@@ -705,6 +707,12 @@ private fun UploadProgressCard(
         UploadProgressStep.BIOMECHANICAL_ANALYSIS,
         UploadProgressStep.COMPLETED
     )
+    val effectiveProgress = when {
+        activeStep == UploadProgressStep.UPLOADING && uploadProgressFraction > 0f -> {
+            (0.05f + uploadProgressFraction.coerceIn(0f, 1f) * 0.35f)
+        }
+        else -> activeStep.progress.coerceIn(0.05f, 1f)
+    }
 
     Card(
         modifier = Modifier.fillMaxWidth(),
@@ -723,7 +731,7 @@ private fun UploadProgressCard(
             )
 
             LinearProgressIndicator(
-                progress = { activeStep.progress.coerceIn(0.05f, 1f) },
+                progress = { effectiveProgress },
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(8.dp)

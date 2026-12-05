@@ -4,24 +4,31 @@ import android.content.Context
 import android.media.MediaMetadataRetriever
 import android.net.Uri
 import android.provider.OpenableColumns
+import android.util.Log
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.calisthenics.ai.data.remote.api.NetworkErrorParser
+import com.calisthenics.ai.data.remote.api.UploadProgressTracker
 import com.calisthenics.ai.domain.model.AnalysisResult
 import com.calisthenics.ai.domain.model.QuotaEntitlement
 import com.calisthenics.ai.domain.repository.AnalysisRepository
 import com.calisthenics.ai.domain.usecase.AnalyzeImageUseCase
 import com.calisthenics.ai.domain.usecase.AnalyzeVideoUseCase
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.io.IOException
 import java.net.URLDecoder
 import java.util.UUID
 import javax.inject.Inject
@@ -65,6 +72,7 @@ data class VideoSelectionUiState(
     val isUploading: Boolean = false,
     val uploadStep: UploadProgressStep = UploadProgressStep.IDLE,
     val uploadStage: String = "",
+    val uploadProgressFraction: Float = 0f,
     val analysisResult: AnalysisResult? = null,
     val isQuotaExhaustedError: Boolean = false,
     val isForbiddenError: Boolean = false,
@@ -113,8 +121,24 @@ class VideoSelectionViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle,
     private val analyzeVideoUseCase: AnalyzeVideoUseCase,
     private val analyzeImageUseCase: AnalyzeImageUseCase,
-    private val analysisRepository: AnalysisRepository
+    private val analysisRepository: AnalysisRepository,
+    private val uploadProgressTracker: UploadProgressTracker
 ) : ViewModel() {
+
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        analyzeVideoUseCase: AnalyzeVideoUseCase,
+        analyzeImageUseCase: AnalyzeImageUseCase,
+        analysisRepository: AnalysisRepository
+    ) : this(
+        savedStateHandle = savedStateHandle,
+        analyzeVideoUseCase = analyzeVideoUseCase,
+        analyzeImageUseCase = analyzeImageUseCase,
+        analysisRepository = analysisRepository,
+        uploadProgressTracker = UploadProgressTracker()
+    )
+
+    internal var ioDispatcher: CoroutineDispatcher = Dispatchers.IO
 
     private val exerciseId = savedStateHandle.get<String>("exerciseId")?.toLongOrNull() ?: 0L
     private val progressionName = runCatching {
@@ -196,24 +220,44 @@ class VideoSelectionViewModel @Inject constructor(
     }
 
     fun onMediaSelected(context: Context, uri: Uri, type: String) {
-        val durationMs = if (type == "VIDEO") extractVideoDurationMs(context, uri) else null
         val freshKey = UUID.randomUUID().toString()
         _uiState.update {
             it.copy(
                 selectedVideoUri = uri,
-                videoFileName = getFileName(context, uri),
-                videoFileSizeFormatted = formatFileSize(getFileSize(context, uri)),
-                videoDurationMs = durationMs,
-                videoDurationFormatted = durationMs?.let(::formatDurationMs),
+                videoFileName = null,
+                videoFileSizeFormatted = null,
+                videoDurationMs = null,
+                videoDurationFormatted = null,
                 mediaType = type,
                 idempotencyKey = freshKey,
                 uploadStep = UploadProgressStep.IDLE,
                 uploadStage = "",
+                uploadProgressFraction = 0f,
                 isQuotaExhaustedError = false,
                 isForbiddenError = false,
                 quotaResetHint = null,
                 error = null
             )
+        }
+        viewModelScope.launch {
+            val metadata = withContext(ioDispatcher) {
+                val fileName = getFileName(context, uri)
+                val fileSize = getFileSize(context, uri)
+                val durationMs = if (type == "VIDEO") extractVideoDurationMs(context, uri) else null
+                Triple(fileName, fileSize, durationMs)
+            }
+            _uiState.update { state ->
+                if (state.idempotencyKey != freshKey) {
+                    state
+                } else {
+                    state.copy(
+                        videoFileName = metadata.first,
+                        videoFileSizeFormatted = formatFileSize(metadata.second),
+                        videoDurationMs = metadata.third,
+                        videoDurationFormatted = metadata.third?.let(::formatDurationMs)
+                    )
+                }
+            }
         }
     }
 
@@ -221,6 +265,7 @@ class VideoSelectionViewModel @Inject constructor(
 
     fun analyzeVideo(context: Context, onAnalysisSuccess: (Long) -> Unit) {
         val currentState = _uiState.value
+        if (currentState.isUploading) return
         val uri = currentState.selectedVideoUri ?: return
         val stableIdempotencyKey = currentState.idempotencyKey ?: UUID.randomUUID().toString()
 
@@ -230,7 +275,8 @@ class VideoSelectionViewModel @Inject constructor(
                     idempotencyKey = stableIdempotencyKey,
                     isUploading = true,
                     uploadStep = UploadProgressStep.UPLOADING,
-                    uploadStage = "1. Uploading video...",
+                    uploadStage = "1. Preparing video...",
+                    uploadProgressFraction = 0f,
                     isQuotaExhaustedError = false,
                     isForbiddenError = false,
                     error = null
@@ -238,17 +284,46 @@ class VideoSelectionViewModel @Inject constructor(
             }
 
             val cacheFile = try {
-                copyUriToCacheFile(context, uri)
-            } catch (error: Exception) {
+                withContext(ioDispatcher) {
+                    cleanupStaleUploadCacheFiles(context.cacheDir)
+                    copyUriToCacheFile(context, uri)
+                }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (error: Throwable) {
+                Log.w(TAG, "Failed preparing media for upload", error)
                 _uiState.update {
                     it.copy(
                         isUploading = false,
                         uploadStep = UploadProgressStep.IDLE,
                         uploadStage = "",
+                        uploadProgressFraction = 0f,
                         error = error.localizedMessage ?: "Could not read selected media"
                     )
                 }
                 return@launch
+            }
+
+            _uiState.update {
+                it.copy(uploadStage = "1. Uploading video...")
+            }
+
+            val progressJob = launch {
+                uploadProgressTracker.observe(stableIdempotencyKey).collect { transfer ->
+                    if (transfer != null) {
+                        val pct = (transfer.fraction * 100f).toInt().coerceIn(0, 100)
+                        _uiState.update { state ->
+                            if (state.uploadStep == UploadProgressStep.UPLOADING && state.isUploading) {
+                                state.copy(
+                                    uploadProgressFraction = transfer.fraction,
+                                    uploadStage = "1. Uploading video ($pct% • ${formatFileSize(transfer.bytesSent)} / ${formatFileSize(transfer.totalBytes)})"
+                                )
+                            } else {
+                                state
+                            }
+                        }
+                    }
+                }
             }
 
             val result = try {
@@ -263,8 +338,15 @@ class VideoSelectionViewModel @Inject constructor(
                         sideView = _uiState.value.sideView
                     )
                 }
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (oomOrError: OutOfMemoryError) {
+                Log.e(TAG, "OutOfMemoryError during media upload", oomOrError)
+                Result.failure(IllegalStateException("Video upload ran out of memory. Please try a shorter or lower-resolution clip.", oomOrError))
             } finally {
-                cacheFile.delete()
+                progressJob.cancel()
+                uploadProgressTracker.clear(stableIdempotencyKey)
+                runCatching { cacheFile.delete() }
             }
 
             result.onSuccess { initialAnalysis ->
@@ -279,12 +361,13 @@ class VideoSelectionViewModel @Inject constructor(
                     _uiState.update {
                         it.copy(
                             uploadStep = UploadProgressStep.POSE_DETECTION,
-                            uploadStage = "2. AI Pose Detection..."
+                            uploadStage = "2. AI Pose Detection...",
+                            uploadProgressFraction = 1f
                         )
                     }
                     var current = initialAnalysis
                     var attempts = 0
-                    val maxAttempts = 45 // 45 * 2s = 90s
+                    val maxAttempts = 90 // 90 * 2s = 180s for large videos
                     var consecutivePollFailures = 0
 
                     while ((current.status.equals("PROCESSING", ignoreCase = true) ||
@@ -478,13 +561,67 @@ class VideoSelectionViewModel @Inject constructor(
         return "%02d:%02d".format(minutes, seconds)
     }
 
+    private fun cleanupStaleUploadCacheFiles(cacheDir: File) {
+        val cutoffMs = System.currentTimeMillis() - STALE_CACHE_AGE_MS
+        runCatching {
+            cacheDir.listFiles { file ->
+                file.isFile && file.name.startsWith("upload_media_") && file.lastModified() < cutoffMs
+            }?.forEach { stale ->
+                runCatching { stale.delete() }
+            }
+        }
+    }
+
     private fun copyUriToCacheFile(context: Context, uri: Uri): File {
-        val extension = if (_uiState.value.mediaType == "IMAGE") ".jpg" else ".mp4"
+        val isImage = _uiState.value.mediaType == "IMAGE"
+        val declaredSize = getFileSize(context, uri)
+        if (!isImage && declaredSize > MAX_VIDEO_UPLOAD_BYTES) {
+            throw IllegalArgumentException(
+                "Selected video (${formatFileSize(declaredSize)}) exceeds the 100 MB upload limit. Please trim or compress it before uploading."
+            )
+        }
+        val minRequiredSpace = if (declaredSize > 0L) declaredSize + MIN_CACHE_HEADROOM_BYTES else MIN_CACHE_HEADROOM_BYTES
+        if (context.cacheDir.usableSpace in 1 until minRequiredSpace) {
+            throw IllegalStateException("Not enough free device storage to prepare video for upload.")
+        }
+
+        val extension = if (isImage) ".jpg" else ".mp4"
         val file = File.createTempFile("upload_media_", extension, context.cacheDir)
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            FileOutputStream(file).use { output -> input.copyTo(output) }
-        } ?: throw IllegalArgumentException("Cannot open selected media")
-        return file
+        try {
+            val buffer = ByteArray(COPY_BUFFER_BYTES)
+            var totalCopied = 0L
+            var zeroReads = 0
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                FileOutputStream(file).use { output ->
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read == -1) break
+                        if (read == 0) {
+                            if (++zeroReads >= MAX_CONSECUTIVE_ZERO_READS) {
+                                throw IOException("Media stream stalled while reading selected file.")
+                            }
+                            continue
+                        }
+                        zeroReads = 0
+                        totalCopied += read
+                        if (!isImage && totalCopied > MAX_VIDEO_UPLOAD_BYTES) {
+                            throw IllegalArgumentException(
+                                "Selected video exceeds the 100 MB upload limit. Please trim or compress it before uploading."
+                            )
+                        }
+                        output.write(buffer, 0, read)
+                    }
+                    output.flush()
+                }
+            } ?: throw IllegalArgumentException("Cannot open selected media")
+            if (totalCopied <= 0L) {
+                throw IllegalArgumentException("Selected media file is empty.")
+            }
+            return file
+        } catch (t: Throwable) {
+            runCatching { file.delete() }
+            throw t
+        }
     }
 
     private fun getFileName(context: Context, uri: Uri): String? = if (uri.scheme == "content") {
@@ -493,15 +630,26 @@ class VideoSelectionViewModel @Inject constructor(
         }
     } else uri.path?.substringAfterLast('/')
 
-    private fun getFileSize(context: Context, uri: Uri): Long = if (uri.scheme == "content") {
-        context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
+    private fun getFileSize(context: Context, uri: Uri): Long = when (uri.scheme) {
+        "content" -> context.contentResolver.query(uri, null, null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getColumnIndex(OpenableColumns.SIZE).takeIf { it >= 0 }?.let(cursor::getLong) ?: 0L else 0L
         } ?: 0L
-    } else 0L
+        "file" -> uri.path?.let { runCatching { File(it).length() }.getOrDefault(0L) } ?: 0L
+        else -> 0L
+    }
 
     private fun formatFileSize(bytes: Long): String {
         if (bytes <= 0) return "Unknown size"
         val mb = bytes / 1024.0 / 1024.0
         return if (mb >= 1) String.format("%.2f MB", mb) else String.format("%.2f KB", bytes / 1024.0)
+    }
+
+    companion object {
+        private const val TAG = "VideoSelectionVM"
+        const val MAX_VIDEO_UPLOAD_BYTES = 100L * 1024L * 1024L
+        private const val COPY_BUFFER_BYTES = 64 * 1024
+        private const val MIN_CACHE_HEADROOM_BYTES = 8L * 1024L * 1024L
+        private const val STALE_CACHE_AGE_MS = 30L * 60L * 1000L
+        private const val MAX_CONSECUTIVE_ZERO_READS = 16
     }
 }
