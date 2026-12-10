@@ -18,7 +18,6 @@ import com.calisthenics.ai.ui.navigation.FloatingBottomBarDefaults
 import com.calisthenics.ai.ui.navigation.SidebarMenuIconButton
 import com.calisthenics.ai.ui.theme.LocalAppColors
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -1666,7 +1665,7 @@ private fun CollapsibleSkillCategoryCard(
                 )
             }
 
-            AnimatedVisibility(visible = !section.isCollapsed) {
+            if (!section.isCollapsed) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -1868,7 +1867,7 @@ private fun SkillCatalogItemCard(
                     }
                 }
 
-                AnimatedVisibility(visible = isLevelsPreviewExpanded) {
+                if (isLevelsPreviewExpanded) {
                     SkillProgressionHierarchyPreview(
                         levels = skill.progressionLevels,
                         onOpenSkill = onOpenSkill

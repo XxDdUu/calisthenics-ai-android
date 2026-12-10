@@ -1,8 +1,5 @@
 package com.calisthenics.ai.ui.components.markdown
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
@@ -353,7 +350,7 @@ private fun CodeBlockView(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    AnimatedVisibility(visible = copied, enter = fadeIn(), exit = fadeOut()) {
+                    if (copied) {
                         Text(
                             text = "Copied!",
                             style = MaterialTheme.typography.labelSmall,

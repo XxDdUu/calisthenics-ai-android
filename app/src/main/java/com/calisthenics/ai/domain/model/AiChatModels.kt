@@ -18,6 +18,14 @@ data class AiConversationDetail(
     val updatedAt: String?
 )
 
+data class AiAgentAction(
+    val type: String, // e.g. "NAVIGATE"
+    val destination: String,
+    val parameters: Map<String, String> = emptyMap(),
+    val label: String,
+    val description: String = ""
+)
+
 data class AiMessage(
     val id: Long,
     val conversationId: Long,
@@ -26,7 +34,8 @@ data class AiMessage(
     val intent: String?,
     val metadata: String?,
     val actionCard: AiActionCard? = null,
-    val createdAt: String?
+    val createdAt: String?,
+    val actions: List<AiAgentAction> = emptyList()
 ) {
     val isFromUser: Boolean get() = role.equals("user", ignoreCase = true)
 }
@@ -200,6 +209,14 @@ sealed interface AiActionCard {
         val signalsSaved: Boolean,
         val activeSessionId: Long?,
         val safetyPain: Boolean
+    ) : AiActionCard
+
+    data class AppNavigation(
+        val destinationId: String,
+        val title: String,
+        val description: String,
+        val actionLabel: String,
+        val parameters: Map<String, String> = emptyMap()
     ) : AiActionCard
 
     data class WorkoutPlanPreviewCancelled(

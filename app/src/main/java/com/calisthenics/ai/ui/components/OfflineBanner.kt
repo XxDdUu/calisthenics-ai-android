@@ -2,11 +2,6 @@ package com.calisthenics.ai.ui.components
 
 import com.calisthenics.ai.R
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Row
@@ -34,14 +29,9 @@ fun OfflineBanner(
     modifier: Modifier = Modifier,
     message: String = "No Internet Connection • Offline Mode (Read-Only)"
 ) {
-    AnimatedVisibility(
-        visible = isOffline,
-        enter = fadeIn() + expandVertically(),
-        exit = fadeOut() + shrinkVertically(),
-        modifier = modifier
-    ) {
+    if (isOffline) {
         Row(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .background(Color(0xFFB45309)) // Amber-700 warning container
                 .statusBarsPadding()

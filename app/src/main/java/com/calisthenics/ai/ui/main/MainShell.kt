@@ -2,28 +2,37 @@ package com.calisthenics.ai.ui.main
 
 import com.calisthenics.ai.R
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.AutoGraph
 import androidx.compose.material.icons.filled.FitnessCenter
-import androidx.compose.material3.Button
+import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -31,8 +40,13 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.Lifecycle
@@ -42,6 +56,10 @@ import com.calisthenics.ai.domain.model.AnalysisResult
 import com.calisthenics.ai.ui.components.DarkCard
 import com.calisthenics.ai.ui.components.EmptyState
 import com.calisthenics.ai.ui.components.HomeTopBarActions
+import com.calisthenics.ai.ui.theme.Accent
+import com.calisthenics.ai.ui.theme.Border
+import com.calisthenics.ai.ui.theme.LocalAppColors
+import com.calisthenics.ai.ui.theme.PrimaryText
 import com.calisthenics.ai.ui.theme.SecondaryText
 import com.calisthenics.ai.ui.home.GettingStartedCompactBanner
 import com.calisthenics.ai.ui.home.GettingStartedOnboardingHost
@@ -149,17 +167,42 @@ fun HomeDashboard(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(
-                        text = stringResource(R.string.loc_calisthenics_ai),
-                        style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.Bold
-                    )
-                    Text(
-                        text = stringResource(R.string.analyze_form_ai),
-                        style = MaterialTheme.typography.labelSmall,
-                        color = SecondaryText
-                    )
+                Row(
+                    modifier = Modifier.weight(1f),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(RoundedCornerShape(11.dp))
+                            .background(Accent.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.FitnessCenter,
+                            contentDescription = null,
+                            tint = Accent,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = stringResource(R.string.loc_calisthenics_ai),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = PrimaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = stringResource(R.string.analyze_form_ai),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = SecondaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
                 HomeTopBarActions(
                     unreadCount = state.unreadNotificationCount,
@@ -190,31 +233,50 @@ fun HomeDashboard(
                 onOpenBubble = onOpenBubble
             )
         }
-        item {
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                DarkCard(Modifier.weight(1f)) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.AutoGraph, contentDescription = null)
-                        Text(stringResource(R.string.ai_analysis), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.review_your_form), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = onAnalysis) { Text(stringResource(R.string.common_start)) }
-                    }
-                }
-                DarkCard(
-                    Modifier
+        item(key = "home_quick_tools") {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(IntrinsicSize.Max),
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                HomeFeatureCard(
+                    title = stringResource(R.string.ai_analysis),
+                    description = stringResource(R.string.review_your_form),
+                    actionLabel = stringResource(R.string.common_start),
+                    icon = Icons.Default.Videocam,
+                    isPrimary = true,
+                    onClick = onAnalysis,
+                    modifier = Modifier
                         .weight(1f)
-                        .then(if (onAnalytics != null) Modifier.clickable { onAnalytics() } else Modifier)
-                ) {
-                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Default.FitnessCenter, contentDescription = null)
-                        Text(stringResource(R.string.analytics), style = MaterialTheme.typography.titleMedium)
-                        Text(stringResource(R.string.track_overload_prs), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        TextButton(onClick = { onAnalytics?.invoke() }) { Text(stringResource(R.string.common_view)) }
-                    }
-                }
+                        .fillMaxHeight()
+                        .heightIn(min = 164.dp)
+                        .testTag("home_card_ai_analysis")
+                )
+                HomeFeatureCard(
+                    title = stringResource(R.string.analytics),
+                    description = stringResource(R.string.track_overload_prs),
+                    actionLabel = stringResource(R.string.common_view),
+                    icon = Icons.Default.AutoGraph,
+                    isPrimary = false,
+                    onClick = onAnalytics,
+                    modifier = Modifier
+                        .weight(1f)
+                        .fillMaxHeight()
+                        .heightIn(min = 164.dp)
+                        .testTag("home_card_analytics")
+                )
             }
         }
-        item { Text(stringResource(R.string.recent_activity), style = MaterialTheme.typography.titleLarge) }
+        item(key = "home_recent_activity_header") {
+            Text(
+                text = stringResource(R.string.recent_activity),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = PrimaryText,
+                modifier = Modifier.padding(top = 4.dp)
+            )
+        }
         when {
             state.isLoadingHistory -> item { CircularProgressIndicator(Modifier.size(28.dp)) }
             state.error != null -> item {
@@ -232,14 +294,184 @@ fun HomeDashboard(
 }
 
 @Composable
-private fun RecentAnalysisRow(result: AnalysisResult, onClick: () -> Unit) {
-    DarkCard(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.SpaceBetween) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(result.exerciseName, style = MaterialTheme.typography.titleMedium)
-                Text(result.createdAt, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+fun HomeFeatureCard(
+    title: String,
+    description: String,
+    actionLabel: String,
+    icon: ImageVector,
+    isPrimary: Boolean,
+    onClick: (() -> Unit)?,
+    modifier: Modifier = Modifier
+) {
+    val appColors = LocalAppColors.current
+    val cardShape = RoundedCornerShape(18.dp)
+    val borderColor = if (isPrimary) {
+        Accent.copy(alpha = 0.45f)
+    } else {
+        appColors.subtleBorder
+    }
+    val iconContainerColor: Color = if (isPrimary) {
+        Accent.copy(alpha = 0.16f)
+    } else {
+        appColors.surfaceVariant
+    }
+    val iconTint: Color = if (isPrimary) Accent else PrimaryText
+
+    DarkCard(
+        modifier = modifier
+            .clip(cardShape)
+            .then(if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier),
+        border = BorderStroke(1.dp, borderColor)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(16.dp),
+            verticalArrangement = Arrangement.SpaceBetween
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(RoundedCornerShape(12.dp))
+                        .background(iconContainerColor),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = null,
+                        tint = iconTint,
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = PrimaryText,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = description,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = SecondaryText,
+                        minLines = 2,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
             }
-            result.overallScore?.let { Text("${it.toInt()}%", style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary) }
+
+            Spacer(modifier = Modifier.height(14.dp))
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                if (isPrimary) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = Accent.copy(alpha = 0.16f)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Text(
+                                text = actionLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = Accent,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                contentDescription = null,
+                                tint = Accent,
+                                modifier = Modifier.size(14.dp)
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.padding(vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.SemiBold,
+                            color = PrimaryText,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = SecondaryText,
+                            modifier = Modifier.size(14.dp)
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun RecentAnalysisRow(result: AnalysisResult, onClick: () -> Unit) {
+    DarkCard(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(onClick = onClick),
+        border = BorderStroke(1.dp, Border)
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(16.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = result.exerciseName,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    color = PrimaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Text(
+                    text = result.createdAt,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = SecondaryText,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            result.overallScore?.let { score ->
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Accent.copy(alpha = 0.14f)
+                ) {
+                    Text(
+                        text = "${score.toInt()}%",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.Bold,
+                        color = Accent,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp)
+                    )
+                }
+            }
         }
     }
 }

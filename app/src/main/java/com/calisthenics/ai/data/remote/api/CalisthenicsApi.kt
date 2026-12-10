@@ -70,6 +70,7 @@ import com.calisthenics.ai.data.remote.dto.CreateWorkoutPlanRequestDto
 import com.calisthenics.ai.data.remote.dto.ExerciseResponseDto
 import com.calisthenics.ai.data.remote.dto.FileUploadResponseDto
 import com.calisthenics.ai.data.remote.dto.GoogleLoginRequestDto
+import com.calisthenics.ai.data.remote.dto.LinkFirebaseWithPasswordRequestDto
 import com.calisthenics.ai.data.remote.dto.LoginRequestDto
 import com.calisthenics.ai.data.remote.dto.LiveAnalysisResponseDto
 import com.calisthenics.ai.data.remote.dto.LiveExerciseCatalogDto
@@ -498,6 +499,9 @@ interface CalisthenicsApi {
 
     @POST("api/v1/auth/firebase")
     suspend fun authenticateWithFirebase(@Body request: FirebaseLoginRequestDto): AuthResponseDto
+
+    @POST("api/v1/auth/firebase/link")
+    suspend fun linkFirebaseWithPassword(@Body request: LinkFirebaseWithPasswordRequestDto): AuthResponseDto
 
     @POST("api/v1/auth/register")
     suspend fun register(@Body request: RegisterRequestDto): RegisterInitiationResponseDto

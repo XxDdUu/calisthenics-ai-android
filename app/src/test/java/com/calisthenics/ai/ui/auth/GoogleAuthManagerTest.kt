@@ -167,7 +167,10 @@ class GoogleAuthManagerTest {
         val manager = GoogleAuthManager(activity, firebaseAuthenticator, credentialManager)
         val result = manager.signIn(activity, "req-fb-1")
 
-        assertEquals(GoogleSignInResult.Success("firebase-id-token-xyz", "req-fb-1"), result)
+        assertEquals(
+            GoogleSignInResult.Success("firebase-id-token-xyz", "req-fb-1", "athlete@example.com"),
+            result
+        )
         coVerify(exactly = 1) {
             firebaseAuthenticator.authenticateWithGoogleIdToken("google-oauth-id-token", "req-fb-1")
         }

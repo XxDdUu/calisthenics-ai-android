@@ -2,8 +2,6 @@ package com.calisthenics.ai.ui.onboarding
 
 import androidx.activity.compose.BackHandler
 import androidx.annotation.StringRes
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -198,9 +196,7 @@ private fun GoalSelectionContent(
     val scrollState = rememberScrollState()
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .animateContentSize()
+        modifier = Modifier.fillMaxSize()
     ) {
         Row(
             modifier = Modifier
@@ -277,9 +273,7 @@ private fun TrainingStyleSelectionContent(
     val scrollState = rememberScrollState()
 
     Column(
-        modifier = Modifier
-            .fillMaxSize()
-            .animateContentSize()
+        modifier = Modifier.fillMaxSize()
     ) {
         Row(
             modifier = Modifier
@@ -433,22 +427,10 @@ private fun SelectablePreferenceCard(
     cardTestTag: String,
     onClick: () -> Unit
 ) {
-    val containerColor by animateColorAsState(
-        targetValue = if (isSelected) Accent.copy(alpha = 0.14f) else CardBackground,
-        label = "preferenceCardContainer"
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) Accent else Border,
-        label = "preferenceCardBorder"
-    )
-    val iconBgColor by animateColorAsState(
-        targetValue = if (isSelected) Accent.copy(alpha = 0.20f) else Elevated,
-        label = "preferenceIconBg"
-    )
-    val iconTint by animateColorAsState(
-        targetValue = if (isSelected) Accent else SecondaryText,
-        label = "preferenceIconTint"
-    )
+    val containerColor = if (isSelected) Accent.copy(alpha = 0.14f) else CardBackground
+    val borderColor = if (isSelected) Accent else Border
+    val iconBgColor = if (isSelected) Accent.copy(alpha = 0.20f) else Elevated
+    val iconTint = if (isSelected) Accent else SecondaryText
 
     Surface(
         onClick = onClick,

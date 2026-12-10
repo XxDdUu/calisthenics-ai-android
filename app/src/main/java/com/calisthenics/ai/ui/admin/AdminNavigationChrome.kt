@@ -260,14 +260,14 @@ fun AdminConsoleScaffold(
                             currentSection = currentSection,
                             hasFloatingBottomBar = false,
                             onSelectSection = { section ->
-                                scope.launch { drawerState.close() }
+                                scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                                 if (section != currentSection) {
                                     navigation.navigate(section)
                                 }
                             },
                             onLogout = navigation.onLogout?.let { logout ->
                                 {
-                                    scope.launch { drawerState.close() }
+                                    scope.launch { drawerState.snapTo(DrawerValue.Closed) }
                                     logout()
                                 }
                             },
@@ -286,7 +286,7 @@ fun AdminConsoleScaffold(
                         title = title,
                         subtitle = subtitle,
                         showMenuButton = true,
-                        onOpenMenu = { scope.launch { drawerState.open() } },
+                        onOpenMenu = { scope.launch { drawerState.snapTo(DrawerValue.Open) } },
                         onBack = onBack,
                         actions = headerActions
                     )

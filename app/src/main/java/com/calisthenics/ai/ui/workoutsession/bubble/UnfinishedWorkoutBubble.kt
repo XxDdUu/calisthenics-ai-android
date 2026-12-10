@@ -1,11 +1,5 @@
 package com.calisthenics.ai.ui.workoutsession.bubble
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.spring
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.scaleIn
-import androidx.compose.animation.scaleOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -113,14 +107,9 @@ fun UnfinishedWorkoutBubble(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    AnimatedVisibility(
-        visible = true,
-        enter = fadeIn() + scaleIn(spring(dampingRatio = 0.8f)),
-        exit = fadeOut() + scaleOut()
-    ) {
-        if (isMinimized) {
-            // Compact pill view
-            Box(
+    if (isMinimized) {
+        // Compact pill view
+        Box(
                 modifier = modifier
                     .shadow(10.dp, CircleShape)
                     .clip(CircleShape)
@@ -310,5 +299,4 @@ fun UnfinishedWorkoutBubble(
                 }
             }
         }
-    }
 }

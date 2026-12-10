@@ -2,9 +2,6 @@ package com.calisthenics.ai.ui.workoutsession.timer
 
 import com.calisthenics.ai.R
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -70,51 +67,45 @@ fun ActiveTimerOverlay(
 ) {
     if (!state.isTimerActive) return
 
-    AnimatedVisibility(
-        visible = state.isTimerActive,
-        enter = fadeIn(),
-        exit = fadeOut()
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.72f))
+            .clickable(
+                interactionSource = remember { MutableInteractionSource() },
+                indication = null,
+                onClick = {}
+            ),
+        contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = modifier
-                .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.72f))
-                .clickable(
-                    interactionSource = remember { MutableInteractionSource() },
-                    indication = null,
-                    onClick = {}
-                ),
-            contentAlignment = Alignment.Center
-        ) {
-            when (state.status) {
-                TimerStatus.COUNTDOWN -> CountdownView(
-                    state = state,
-                    onCancel = onCancelHold
-                )
-                TimerStatus.HOLDING -> HoldingView(
-                    state = state,
-                    onStop = onStopHold
-                )
-                TimerStatus.SET_COMPLETED -> SetCompletedView(
-                    state = state,
-                    onSave = onSaveSet,
-                    onRetry = onRetryHold,
-                    onCancel = onCancelHold
-                )
-                TimerStatus.RESTING, TimerStatus.REST_PAUSED -> RestingView(
-                    state = state,
-                    onPause = onPauseRest,
-                    onResume = onResumeRest,
-                    onAddSeconds = onAddRestSeconds,
-                    onSkip = onSkipRest
-                )
-                TimerStatus.REST_COMPLETED -> RestCompletedView(
-                    state = state,
-                    onStartNextSet = onStartNextSet,
-                    onAddMoreRest = { onAddRestSeconds(30) }
-                )
-                TimerStatus.IDLE -> Unit
-            }
+        when (state.status) {
+            TimerStatus.COUNTDOWN -> CountdownView(
+                state = state,
+                onCancel = onCancelHold
+            )
+            TimerStatus.HOLDING -> HoldingView(
+                state = state,
+                onStop = onStopHold
+            )
+            TimerStatus.SET_COMPLETED -> SetCompletedView(
+                state = state,
+                onSave = onSaveSet,
+                onRetry = onRetryHold,
+                onCancel = onCancelHold
+            )
+            TimerStatus.RESTING, TimerStatus.REST_PAUSED -> RestingView(
+                state = state,
+                onPause = onPauseRest,
+                onResume = onResumeRest,
+                onAddSeconds = onAddRestSeconds,
+                onSkip = onSkipRest
+            )
+            TimerStatus.REST_COMPLETED -> RestCompletedView(
+                state = state,
+                onStartNextSet = onStartNextSet,
+                onAddMoreRest = { onAddRestSeconds(30) }
+            )
+            TimerStatus.IDLE -> Unit
         }
     }
 }

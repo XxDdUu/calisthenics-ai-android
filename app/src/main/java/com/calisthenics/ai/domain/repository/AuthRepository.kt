@@ -11,6 +11,8 @@ import com.calisthenics.ai.domain.model.UserProfile
 interface AuthRepository {
     suspend fun login(email: String, password: String): Result<AuthToken>
     suspend fun loginWithFirebase(idToken: String): Result<AuthToken> = loginWithGoogle(idToken)
+    suspend fun linkFirebaseWithPassword(idToken: String, password: String): Result<AuthToken> =
+        Result.failure(UnsupportedOperationException())
     suspend fun loginWithGoogle(idToken: String): Result<AuthToken> =
         Result.failure(UnsupportedOperationException())
     suspend fun register(email: String, password: String, fullName: String): Result<RegistrationInitiation>

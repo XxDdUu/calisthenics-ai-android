@@ -9,9 +9,6 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -866,12 +863,7 @@ fun ProfileVideoPlayerItem(
         }
 
         // Custom Interactive Controls Overlay
-        AnimatedVisibility(
-            visible = areControlsVisible && videoError == null,
-            enter = fadeIn(),
-            exit = fadeOut(),
-            modifier = Modifier.fillMaxSize()
-        ) {
+        if (areControlsVisible && videoError == null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
@@ -1853,12 +1845,7 @@ fun LocalVideoPreviewDialog(
             }
 
             // Controls Overlay
-            AnimatedVisibility(
-                visible = areControlsVisible && videoError == null,
-                enter = fadeIn(),
-                exit = fadeOut(),
-                modifier = Modifier.fillMaxSize()
-            ) {
+            if (areControlsVisible && videoError == null) {
                 Box(
                     modifier = Modifier
                         .fillMaxSize()

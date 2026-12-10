@@ -1,10 +1,5 @@
 package com.calisthenics.ai.ui.components.aichat
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -454,11 +449,7 @@ private fun RecommendationExerciseRow(
                 )
             }
 
-            AnimatedVisibility(
-                visible = isExpanded,
-                enter = expandVertically() + fadeIn(),
-                exit = shrinkVertically() + fadeOut()
-            ) {
+            if (isExpanded) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -631,7 +622,7 @@ private fun RecommendationExerciseRow(
                         }
                     }
 
-                    AnimatedVisibility(visible = showInlineAnatomy && !profile.isEmpty) {
+                    if (showInlineAnatomy && !profile.isEmpty) {
                         MuscleAnatomyVisualizer(
                             highlightMode = AnatomyHighlightMode.RoleHighlight(profile),
                             viewMode = AnatomyViewMode.DUAL,

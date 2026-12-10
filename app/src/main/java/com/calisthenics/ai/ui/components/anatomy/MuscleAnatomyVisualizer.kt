@@ -1,6 +1,5 @@
 package com.calisthenics.ai.ui.components.anatomy
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -592,7 +591,7 @@ fun MuscleAnatomyVisualizer(
             }
         }
 
-        AnimatedVisibility(visible = activeSelectedMuscle != null && !isLoading && errorMessage == null) {
+        if (activeSelectedMuscle != null && !isLoading && errorMessage == null) {
             activeSelectedMuscle?.let { muscle ->
                 SelectedMuscleDetailBanner(
                     muscle = muscle,
@@ -1220,7 +1219,7 @@ fun ExerciseMuscleTargetSection(
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            if (expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     MuscleAnatomyVisualizer(
                         highlightMode = AnatomyHighlightMode.RoleHighlight(profile),

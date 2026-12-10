@@ -291,7 +291,10 @@ fun AuthScreen(
                         viewModel.startGoogleSignIn(requestId)
                         when (val result = authManager.signIn(context, requestId)) {
                             is GoogleSignInResult.Success -> {
-                                viewModel.loginWithFirebase(result.idToken, requestId)
+                                viewModel.loginWithFirebase(result.idToken, requestId, result.email)
+                            }
+                            is GoogleSignInResult.LinkRequired -> {
+                                viewModel.loginWithGoogleTokenFallback(result.googleIdToken, requestId)
                             }
                             is GoogleSignInResult.Cancelled -> {
                                 viewModel.cancelGoogleSignIn(requestId)

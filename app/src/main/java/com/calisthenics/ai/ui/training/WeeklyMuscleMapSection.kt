@@ -1,6 +1,5 @@
 package com.calisthenics.ai.ui.training
 
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -522,7 +521,7 @@ fun WeeklyMuscleMapSection(
                     )
 
                     // 6. Selected Muscle Detailed Breakdown Panel
-                    AnimatedVisibility(visible = selectedMuscle != null) {
+                    if (selectedMuscle != null) {
                         selectedMuscle?.let { muscle ->
                             SelectedMuscleMetricsDetailCard(
                                 muscle = muscle,
@@ -1481,7 +1480,7 @@ private fun MethodologyAndCaveatsCard(
                 )
             }
 
-            AnimatedVisibility(visible = expanded) {
+            if (expanded) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     HorizontalDivider(color = appColors.subtleBorder)
                     bullets.forEach { bullet ->

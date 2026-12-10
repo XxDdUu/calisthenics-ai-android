@@ -1,19 +1,5 @@
 package com.calisthenics.ai.ui.navigation
 
-import android.animation.ValueAnimator
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -107,14 +93,9 @@ fun FloatingBottomBar(
     val density = LocalDensity.current
     val isKeyboardVisible = WindowInsets.ime.getBottom(density) > 0
 
-    AnimatedVisibility(
-        visible = !isKeyboardVisible,
-        enter = fadeIn(tween(180)) + slideInVertically(tween(220)) { it / 2 },
-        exit = fadeOut(tween(140)) + slideOutVertically(tween(180)) { it / 2 },
-        modifier = modifier
-    ) {
+    if (!isKeyboardVisible) {
         Box(
-            modifier = Modifier
+            modifier = modifier
                 .fillMaxWidth()
                 .navigationBarsPadding()
                 .padding(horizontal = horizontalMargin)
@@ -269,45 +250,10 @@ fun FloatingBottomBarItemView(
             )
         }
     }
-    val rainbowProgressState = if (item.animatedRainbow && ValueAnimator.areAnimatorsEnabled()) {
-        val rainbowTransition = rememberInfiniteTransition(label = "adminRainbow")
-        rainbowTransition.animateFloat(
-            initialValue = 0f,
-            targetValue = 1f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 8_000, easing = LinearEasing)
-            ),
-            label = "adminRainbowProgress"
-        )
-    } else {
-        null
-    }
-
-    val iconColor by animateColorAsState(
-        targetValue = if (selected) accentColor else unselectedColor,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "iconColor"
-    )
-    val labelColor by animateColorAsState(
-        targetValue = if (selected) accentColor else unselectedColor,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "labelColor"
-    )
-    val indicatorColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = if (appColors.isDark) 0.16f else 0.12f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "indicatorColor"
-    )
-    val indicatorBorderColor by animateColorAsState(
-        targetValue = if (selected) accentColor.copy(alpha = if (appColors.isDark) 0.32f else 0.25f) else Color.Transparent,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "indicatorBorderColor"
-    )
-    val indicatorScale by animateFloatAsState(
-        targetValue = if (selected) 1f else 0.88f,
-        animationSpec = tween(durationMillis = 200, easing = FastOutSlowInEasing),
-        label = "indicatorScale"
-    )
+    val iconColor = if (selected) accentColor else unselectedColor
+    val labelColor = if (selected) accentColor else unselectedColor
+    val indicatorColor = if (selected) accentColor.copy(alpha = if (appColors.isDark) 0.16f else 0.12f) else Color.Transparent
+    val indicatorBorderColor = if (selected) accentColor.copy(alpha = if (appColors.isDark) 0.32f else 0.25f) else Color.Transparent
 
     val itemContentDescription = buildString {
         append(item.label ?: item.route)
@@ -345,7 +291,6 @@ fun FloatingBottomBarItemView(
         verticalArrangement = Arrangement.Center
     ) {
         if (item.animatedRainbow) {
-            val phase = rainbowProgressState?.value ?: 0f
             Icon(
                 imageVector = item.icon,
                 contentDescription = null,
@@ -356,8 +301,8 @@ fun FloatingBottomBarItemView(
                     .drawWithCache {
                         val rainbowBrush = Brush.linearGradient(
                             colors = rainbowColors,
-                            start = androidx.compose.ui.geometry.Offset(phase * size.width, 0f),
-                            end = androidx.compose.ui.geometry.Offset((phase + 1f) * size.width, size.height)
+                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                            end = androidx.compose.ui.geometry.Offset(size.width, size.height)
                         )
                         onDrawWithContent {
                             drawContent()
@@ -371,10 +316,6 @@ fun FloatingBottomBarItemView(
                 modifier = Modifier
                     .height(28.dp)
                     .width(44.dp)
-                    .graphicsLayer {
-                        scaleX = indicatorScale
-                        scaleY = indicatorScale
-                    }
                     .clip(capsuleShape)
                     .background(indicatorColor)
                     .border(BorderStroke(1.dp, indicatorBorderColor), capsuleShape)
@@ -415,7 +356,6 @@ fun FloatingBottomBarItemView(
         if (showLabel && !item.label.isNullOrBlank()) {
             Spacer(modifier = Modifier.height(2.dp))
             if (item.animatedRainbow) {
-                val phase = rainbowProgressState?.value ?: 0f
                 Text(
                     text = item.label,
                     maxLines = 1,
@@ -423,8 +363,8 @@ fun FloatingBottomBarItemView(
                     style = TextStyle(
                         brush = Brush.linearGradient(
                             colors = rainbowColors,
-                            start = androidx.compose.ui.geometry.Offset(phase * 36f, 0f),
-                            end = androidx.compose.ui.geometry.Offset((phase + 1f) * 36f, 12f)
+                            start = androidx.compose.ui.geometry.Offset(0f, 0f),
+                            end = androidx.compose.ui.geometry.Offset(36f, 12f)
                         ),
                         fontSize = 10.sp,
                         letterSpacing = (-0.2).sp,

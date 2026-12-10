@@ -3,13 +3,6 @@ package com.calisthenics.ai.ui.auth
 import com.calisthenics.ai.R
 
 import androidx.activity.compose.BackHandler
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -607,17 +600,6 @@ private fun OtpDigitBox(
     enabled: Boolean,
     modifier: Modifier = Modifier
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "cursor")
-    val cursorAlpha by infiniteTransition.animateFloat(
-        initialValue = 1f,
-        targetValue = 0f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(500, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "cursorAlpha"
-    )
-
     val borderColor = when {
         isError -> MaterialTheme.colorScheme.error
         isCurrent -> Accent
@@ -647,7 +629,7 @@ private fun OtpDigitBox(
                 modifier = Modifier
                     .width(2.dp)
                     .height(24.dp)
-                    .background(Accent.copy(alpha = cursorAlpha))
+                    .background(Accent)
             )
         }
     }

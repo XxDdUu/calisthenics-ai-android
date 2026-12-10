@@ -2,7 +2,6 @@ package com.calisthenics.ai.ui.workoutplan
 
 import com.calisthenics.ai.R
 
-import androidx.compose.animation.AnimatedContent
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -305,20 +304,19 @@ private fun WorkoutPlanContent(
                 )
             }
             item {
-                AnimatedContent(targetState = selectedWorkout, label = stringResource(R.string.loc_selected_workout)) { workout ->
-                    if (workout == null) {
-                        NoWorkoutCard(onAdd = viewModel::openCreateWorkout)
-                    } else {
-                        WorkoutSummaryCard(
-                            workout = workout,
-                            completed = viewModel.isWorkoutCompleted(workout.id),
-                            onStart = { onStartWorkout(workout.id, state.selectedDate.toString()) },
-                            onEdit = { viewModel.openEditWorkout(workout) },
-                            onDuplicate = { viewModel.openDuplicateWorkout(workout) },
-                            onComplete = { viewModel.markWorkoutCompleted(workout) },
-                            onDelete = { onRequestDeleteWorkout(workout) }
-                        )
-                    }
+                val workout = selectedWorkout
+                if (workout == null) {
+                    NoWorkoutCard(onAdd = viewModel::openCreateWorkout)
+                } else {
+                    WorkoutSummaryCard(
+                        workout = workout,
+                        completed = viewModel.isWorkoutCompleted(workout.id),
+                        onStart = { onStartWorkout(workout.id, state.selectedDate.toString()) },
+                        onEdit = { viewModel.openEditWorkout(workout) },
+                        onDuplicate = { viewModel.openDuplicateWorkout(workout) },
+                        onComplete = { viewModel.markWorkoutCompleted(workout) },
+                        onDelete = { onRequestDeleteWorkout(workout) }
+                    )
                 }
             }
             selectedWorkout?.let { workout ->

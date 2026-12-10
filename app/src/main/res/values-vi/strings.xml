@@ -7,4 +7,10 @@
     <string name="nav_recovery">Phục hồi &amp; Deload</string>
     <string name="recovery_checkin_title">Kiểm tra phục hồi hằng ngày</string>
     <string name="recovery_deload_preview_title">Xem trước kế hoạch Deload</string>
+    <string name="floating_ai_agent_content_desc">Mở Trợ lý Huấn luyện AI</string>
+    <string name="floating_ai_panel_expand">Mở rộng Trợ lý AI</string>
+    <string name="floating_ai_panel_collapse">Thu gọn Trợ lý AI</string>
+    <string name="floating_ai_panel_close">Đóng Trợ lý AI</string>
+    <string name="floating_ai_new_chat">Cuộc trò chuyện mới</string>
+    <string name="floating_ai_history">Lịch sử trò chuyện</string>
 </resources>

@@ -6,6 +6,7 @@ import com.calisthenics.ai.data.remote.dto.FirebaseLoginRequestDto
 import com.calisthenics.ai.data.remote.dto.ForgotPasswordRequestDto
 import com.calisthenics.ai.data.remote.dto.ForgotPasswordResponseDto
 import com.calisthenics.ai.data.remote.dto.GoogleLoginRequestDto
+import com.calisthenics.ai.data.remote.dto.LinkFirebaseWithPasswordRequestDto
 import com.calisthenics.ai.data.remote.dto.LoginRequestDto
 import com.calisthenics.ai.data.remote.dto.ResetPasswordRequestDto
 import com.calisthenics.ai.data.remote.dto.RefreshTokenRequestDto
@@ -33,6 +34,10 @@ class RemoteAuthDataSource @Inject constructor(
 
     suspend fun authenticateWithFirebase(idToken: String): AuthResponseDto {
         return api.authenticateWithFirebase(FirebaseLoginRequestDto(idToken))
+    }
+
+    suspend fun linkFirebaseWithPassword(idToken: String, password: String): AuthResponseDto {
+        return api.linkFirebaseWithPassword(LinkFirebaseWithPasswordRequestDto(idToken, password))
     }
 
     suspend fun register(registerRequest: RegisterRequestDto): RegisterInitiationResponseDto {

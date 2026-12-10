@@ -1,10 +1,5 @@
 package com.calisthenics.ai.ui.admin
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.background
@@ -1338,11 +1333,7 @@ private fun AdminExerciseRecommendationsTab(
                                 )
                             }
 
-                            AnimatedVisibility(
-                                visible = isExpanded,
-                                enter = expandVertically() + fadeIn(),
-                                exit = shrinkVertically() + fadeOut()
-                            ) {
+                            if (isExpanded) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()

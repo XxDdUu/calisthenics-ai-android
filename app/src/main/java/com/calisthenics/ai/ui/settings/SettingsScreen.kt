@@ -1,7 +1,5 @@
 package com.calisthenics.ai.ui.settings
 
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -439,11 +437,7 @@ private fun ThemeOptionCard(
     previewColors: List<Color>,
     onClick: () -> Unit
 ) {
-    val borderColor by animateColorAsState(
-        targetValue = if (isSelected) Accent else Border,
-        animationSpec = tween(durationMillis = 200),
-        label = "ThemeOptionBorder"
-    )
+    val borderColor = if (isSelected) Accent else Border
 
     Card(
         modifier = Modifier

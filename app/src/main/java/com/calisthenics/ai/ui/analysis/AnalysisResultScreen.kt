@@ -3,13 +3,6 @@ package com.calisthenics.ai.ui.analysis
 import com.calisthenics.ai.R
 
 import android.net.Uri
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -1055,11 +1048,7 @@ private fun ComponentScoresCard(scores: ComponentScores) {
             )
         }
 
-        AnimatedVisibility(
-            visible = expanded,
-            enter = expandVertically() + fadeIn(),
-            exit = shrinkVertically() + fadeOut()
-        ) {
+        if (expanded) {
             Column(
                 modifier = Modifier.padding(horizontal = 16.dp).padding(bottom = 16.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -1076,11 +1065,7 @@ private fun ComponentScoresCard(scores: ComponentScores) {
 
 @Composable
 private fun ComponentScoreRow(label: String, score: Double, weight: Int?) {
-    val animatedScore by animateFloatAsState(
-        targetValue = score.toFloat() / 100f,
-        animationSpec = tween(600),
-        label = "score_bar"
-    )
+    val animatedScore = score.toFloat() / 100f
     val color = when {
         score >= 80 -> Success
         score >= 60 -> Warning

@@ -1,14 +1,17 @@
 package com.calisthenics.ai.ui.auth
 
 import android.content.Context
+import android.util.Base64
 import android.util.Log
 import com.google.android.gms.tasks.Task
 import com.google.firebase.FirebaseApp
 import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseAuthException
+import com.google.firebase.auth.FirebaseAuthUserCollisionException
 import com.google.firebase.auth.GoogleAuthProvider
 import kotlinx.coroutines.suspendCancellableCoroutine
+import org.json.JSONObject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
@@ -19,6 +22,12 @@ sealed class FirebaseAuthExchangeResult {
         val email: String?
     ) : FirebaseAuthExchangeResult()
 
+    data class Collision(
+        val email: String?,
+        val googleIdToken: String,
+        val message: String
+    ) : FirebaseAuthExchangeResult()
+
     data class Error(val message: String) : FirebaseAuthExchangeResult()
 }
 
@@ -27,6 +36,13 @@ interface FirebaseAuthenticator {
         googleIdToken: String,
         requestId: String
     ): FirebaseAuthExchangeResult
+
+    suspend fun linkGoogleCredentialWithPassword(
+        email: String,
+        password: String,
+        googleIdToken: String,
+        requestId: String
+    ): FirebaseAuthExchangeResult = FirebaseAuthExchangeResult.Error("Account linking is not supported.")
 
     fun signOut()
 }
@@ -74,9 +90,26 @@ internal class DefaultFirebaseAuthenticator(
                 uid = user.uid,
                 email = user.email
             )
+        } catch (e: FirebaseAuthUserCollisionException) {
+            val collisionEmail = e.email?.trim()?.takeIf { it.isNotBlank() }
+                ?: extractEmailFromGoogleJwt(googleIdToken)
+            Log.w(TAG, "[$requestId] FIREBASE_USER_COLLISION (code=${e.errorCode}, email=$collisionEmail): ${e.message}")
+            FirebaseAuthExchangeResult.Collision(
+                email = collisionEmail,
+                googleIdToken = googleIdToken,
+                message = "An account with this email already exists. Enter your password to verify ownership and link Google."
+            )
         } catch (e: FirebaseAuthException) {
             Log.e(TAG, "[$requestId] FIREBASE_AUTH_EXCEPTION (code=${e.errorCode}): ${e.message}", e)
-            FirebaseAuthExchangeResult.Error(mapFirebaseAuthException(e))
+            if (isCollisionErrorCode(e.errorCode)) {
+                FirebaseAuthExchangeResult.Collision(
+                    email = extractEmailFromGoogleJwt(googleIdToken),
+                    googleIdToken = googleIdToken,
+                    message = "An account with this email already exists. Enter your password to verify ownership and link Google."
+                )
+            } else {
+                FirebaseAuthExchangeResult.Error(mapFirebaseAuthException(e))
+            }
         } catch (e: FirebaseNetworkException) {
             Log.w(TAG, "[$requestId] FIREBASE_NETWORK_EXCEPTION: ${e.message}", e)
             FirebaseAuthExchangeResult.Error(
@@ -91,6 +124,67 @@ internal class DefaultFirebaseAuthenticator(
             Log.e(TAG, "[$requestId] FIREBASE_SIGN_IN_FAILED (${e.javaClass.simpleName}): ${e.message}", e)
             FirebaseAuthExchangeResult.Error(
                 e.localizedMessage ?: "Firebase Authentication failed. Please try again."
+            )
+        }
+    }
+
+    override suspend fun linkGoogleCredentialWithPassword(
+        email: String,
+        password: String,
+        googleIdToken: String,
+        requestId: String
+    ): FirebaseAuthExchangeResult {
+        return try {
+            val firebaseApp = ensureFirebaseAppInitialized(requestId)
+                ?: return FirebaseAuthExchangeResult.Error(
+                    "Firebase Authentication is not configured for this build."
+                )
+
+            val firebaseAuth = FirebaseAuth.getInstance(firebaseApp)
+            Log.d(TAG, "[$requestId] FIREBASE_PASSWORD_REAUTH_STARTED")
+            val signInResult = firebaseAuth.signInWithEmailAndPassword(email.trim(), password).awaitTask()
+            val user = signInResult.user ?: firebaseAuth.currentUser
+                ?: return FirebaseAuthExchangeResult.Error(
+                    "Firebase Authentication did not return a user session."
+                )
+
+            val googleCredential = GoogleAuthProvider.getCredential(googleIdToken, null)
+            try {
+                user.linkWithCredential(googleCredential).awaitTask()
+                Log.d(TAG, "[$requestId] FIREBASE_GOOGLE_CREDENTIAL_LINKED (uid=${user.uid})")
+            } catch (e: FirebaseAuthException) {
+                if (e.errorCode == "ERROR_PROVIDER_ALREADY_LINKED") {
+                    Log.d(TAG, "[$requestId] FIREBASE_GOOGLE_ALREADY_LINKED (uid=${user.uid})")
+                } else {
+                    throw e
+                }
+            }
+
+            val tokenResult = user.getIdToken(true).awaitTask()
+            val firebaseIdToken = tokenResult.token
+            if (firebaseIdToken.isNullOrBlank()) {
+                return FirebaseAuthExchangeResult.Error(
+                    "Unable to retrieve Firebase authentication token. Please try again."
+                )
+            }
+
+            FirebaseAuthExchangeResult.Success(
+                idToken = firebaseIdToken,
+                uid = user.uid,
+                email = user.email
+            )
+        } catch (e: FirebaseAuthException) {
+            Log.e(TAG, "[$requestId] FIREBASE_LINK_EXCEPTION (code=${e.errorCode}): ${e.message}", e)
+            FirebaseAuthExchangeResult.Error(mapFirebaseAuthException(e))
+        } catch (e: FirebaseNetworkException) {
+            Log.w(TAG, "[$requestId] FIREBASE_LINK_NETWORK_EXCEPTION: ${e.message}", e)
+            FirebaseAuthExchangeResult.Error(
+                "Network error while linking your account. Please check your internet connection."
+            )
+        } catch (e: Throwable) {
+            Log.e(TAG, "[$requestId] FIREBASE_LINK_FAILED (${e.javaClass.simpleName}): ${e.message}", e)
+            FirebaseAuthExchangeResult.Error(
+                e.localizedMessage ?: "Could not link Google account. Please try again."
             )
         }
     }
@@ -119,8 +213,25 @@ internal class DefaultFirebaseAuthenticator(
         return initialized
     }
 
+    private fun isCollisionErrorCode(errorCode: String?): Boolean =
+        errorCode == "ERROR_ACCOUNT_EXISTS_WITH_DIFFERENT_CREDENTIAL" ||
+            errorCode == "ERROR_EMAIL_ALREADY_IN_USE"
+
+    private fun extractEmailFromGoogleJwt(googleIdToken: String): String? {
+        return runCatching {
+            val parts = googleIdToken.split(".")
+            if (parts.size < 2) return null
+            val payloadJson = String(Base64.decode(parts[1], Base64.URL_SAFE or Base64.NO_WRAP or Base64.NO_PADDING))
+            JSONObject(payloadJson).optString("email").trim().takeIf { it.isNotBlank() }
+        }.getOrNull()
+    }
+
     private fun mapFirebaseAuthException(e: FirebaseAuthException): String {
         return when (e.errorCode) {
+            "ERROR_WRONG_PASSWORD", "ERROR_INVALID_CREDENTIAL" ->
+                "Mật khẩu không chính xác."
+            "ERROR_USER_NOT_FOUND" ->
+                "Email này chưa được đăng ký."
             "ERROR_USER_DISABLED" ->
                 "This account has been disabled."
             "ERROR_USER_TOKEN_EXPIRED", "ERROR_INVALID_USER_TOKEN" ->
@@ -129,8 +240,6 @@ internal class DefaultFirebaseAuthenticator(
             "ERROR_CREDENTIAL_ALREADY_IN_USE",
             "ERROR_EMAIL_ALREADY_IN_USE" ->
                 "An account already exists using a different sign-in method for this email."
-            "ERROR_INVALID_CREDENTIAL" ->
-                "The Google sign-in credential could not be verified by Firebase."
             "ERROR_NETWORK_REQUEST_FAILED" ->
                 "Network error while signing in with Firebase. Please check your internet connection."
             else ->

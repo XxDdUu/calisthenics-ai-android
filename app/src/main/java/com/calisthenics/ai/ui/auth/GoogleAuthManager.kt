@@ -36,7 +36,17 @@ interface GoogleAuthEntryPoint {
 }
 
 sealed class GoogleSignInResult {
-    data class Success(val idToken: String, val requestId: String = "") : GoogleSignInResult()
+    data class Success(
+        val idToken: String,
+        val requestId: String = "",
+        val email: String? = null
+    ) : GoogleSignInResult()
+    data class LinkRequired(
+        val email: String?,
+        val googleIdToken: String,
+        val message: String,
+        val requestId: String = ""
+    ) : GoogleSignInResult()
     data object Cancelled : GoogleSignInResult()
     data class Error(
         val message: String,
@@ -227,7 +237,20 @@ open class GoogleAuthManager internal constructor(
                     when (val firebaseResult = firebaseAuthenticator.authenticateWithGoogleIdToken(googleIdToken, requestId)) {
                         is FirebaseAuthExchangeResult.Success -> {
                             Log.d(TAG, "[$requestId] SIGN_IN_FINISHED (status=FirebaseSuccess)")
-                            GoogleSignInResult.Success(idToken = firebaseResult.idToken, requestId = requestId)
+                            GoogleSignInResult.Success(
+                                idToken = firebaseResult.idToken,
+                                requestId = requestId,
+                                email = firebaseResult.email
+                            )
+                        }
+                        is FirebaseAuthExchangeResult.Collision -> {
+                            Log.d(TAG, "[$requestId] SIGN_IN_FINISHED (status=LinkRequired)")
+                            GoogleSignInResult.LinkRequired(
+                                email = firebaseResult.email,
+                                googleIdToken = firebaseResult.googleIdToken,
+                                message = firebaseResult.message,
+                                requestId = requestId
+                            )
                         }
                         is FirebaseAuthExchangeResult.Error -> {
                             Log.d(TAG, "[$requestId] SIGN_IN_FINISHED (status=FirebaseError)")
@@ -349,6 +372,36 @@ open class GoogleAuthManager internal constructor(
         } catch (_: Throwable) {
             // In unit tests or environments without Play Services classes, proceed gracefully
             null
+        }
+    }
+
+    open suspend fun linkGoogleWithPassword(
+        email: String,
+        password: String,
+        googleIdToken: String,
+        requestId: String = UUID.randomUUID().toString().take(8)
+    ): GoogleSignInResult {
+        return when (
+            val result = firebaseAuthenticator.linkGoogleCredentialWithPassword(
+                email = email,
+                password = password,
+                googleIdToken = googleIdToken,
+                requestId = requestId
+            )
+        ) {
+            is FirebaseAuthExchangeResult.Success -> GoogleSignInResult.Success(
+                idToken = result.idToken,
+                requestId = requestId,
+                email = result.email
+            )
+            is FirebaseAuthExchangeResult.Collision -> GoogleSignInResult.Error(
+                message = result.message,
+                requestId = requestId
+            )
+            is FirebaseAuthExchangeResult.Error -> GoogleSignInResult.Error(
+                message = result.message,
+                requestId = requestId
+            )
         }
     }
 

@@ -154,7 +154,12 @@ class AiWorkoutPlannerViewModel @Inject constructor(
         }
     }
 
-    fun initialize(clientId: Long? = null, clientName: String? = null) {
+    fun initialize(
+        clientId: Long? = null,
+        clientName: String? = null,
+        initialPrompt: String? = null,
+        initialDifficulty: String? = null
+    ) {
         // Avoid resetting active generation/preview/error state across Compose recompositions
         if (hasInitialized && initializedClientId == clientId && _uiState.value.step != PlannerStep.SUCCESS) {
             return
@@ -171,8 +176,11 @@ class AiWorkoutPlannerViewModel @Inject constructor(
                 TrainingStyle.fromApi(tokenManager.getAccountTrainingStyle(userId))
             }
 
+        val resolvedInitialLevel = initialDifficulty?.takeIf { it.isNotBlank() }?.uppercase()
         _uiState.update {
             AiWorkoutPlannerUiState(
+                prompt = initialPrompt?.trim().orEmpty(),
+                fitnessLevel = resolvedInitialLevel ?: "INTERMEDIATE",
                 clientId = clientId,
                 clientName = clientName,
                 fitnessGoals = initialGoals,
@@ -193,7 +201,11 @@ class AiWorkoutPlannerViewModel @Inject constructor(
                         val profileGoals = FitnessGoal.parseGoals(profile.primaryGoals)
                         _uiState.update { current ->
                             current.copy(
-                                fitnessLevel = level ?: current.fitnessLevel,
+                                fitnessLevel = if (resolvedInitialLevel != null) {
+                                    current.fitnessLevel
+                                } else {
+                                    level ?: current.fitnessLevel
+                                },
                                 fitnessGoals = current.fitnessGoals.ifEmpty { profileGoals },
                                 trainingStyle = current.trainingStyle ?: profile.trainingStyle
                             )

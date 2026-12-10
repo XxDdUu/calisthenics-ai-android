@@ -2,6 +2,8 @@ package com.calisthenics.ai.ui.navigation
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -31,6 +33,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -56,6 +60,8 @@ import androidx.navigation.navigation
 import com.calisthenics.ai.R
 import com.calisthenics.ai.data.network.ConnectivityMonitor
 import com.calisthenics.ai.data.network.OfflineAccessPolicy
+import com.calisthenics.ai.domain.model.AiActionCard
+import com.calisthenics.ai.domain.model.AiAgentAction
 import com.calisthenics.ai.domain.model.WorkoutDayOfWeek
 import com.calisthenics.ai.domain.model.WorkoutSession
 import com.calisthenics.ai.ui.components.OfflineBanner
@@ -88,6 +94,11 @@ import com.calisthenics.ai.ui.auth.ResetPasswordScreen
 import com.calisthenics.ai.ui.chat.conversation.ChatConversationScreen
 import com.calisthenics.ai.ui.chat.list.ChatListScreen
 import com.calisthenics.ai.ui.chat.ai.AiChatScreen
+import com.calisthenics.ai.ui.chat.ai.AiChatViewModel
+import com.calisthenics.ai.ui.components.aichat.FloatingAIAgentButton
+import com.calisthenics.ai.ui.components.aichat.FloatingAIAgentDefaults
+import com.calisthenics.ai.ui.components.aichat.FloatingAIAgentOverlay
+import com.calisthenics.ai.ui.workoutsession.bubble.UnfinishedWorkoutBubbleViewModel
 import com.calisthenics.ai.ui.coach.ClientProgressScreen
 import com.calisthenics.ai.ui.coach.CoachConnectionsScreen
 import com.calisthenics.ai.ui.coach.CoachConnectionsViewModel
@@ -286,11 +297,24 @@ sealed class Screen(val route: String) {
     data object Settings : Screen("settings")
     data object Notifications : Screen("notifications")
     data object FitnessGoalsOnboarding : Screen("onboarding/fitness-goals")
-    data object AiWorkoutPlanner : Screen("ai_workout_planner?clientId={clientId}&clientName={clientName}") {
-        fun createRoute(clientId: Long? = null, clientName: String? = null): String {
+    data object AiWorkoutPlanner : Screen(
+        "ai_workout_planner?clientId={clientId}&clientName={clientName}&initialPrompt={initialPrompt}&initialDifficulty={initialDifficulty}"
+    ) {
+        fun createRoute(
+            clientId: Long? = null,
+            clientName: String? = null,
+            initialPrompt: String? = null,
+            initialDifficulty: String? = null
+        ): String {
             val params = listOfNotNull(
                 clientId?.let { "clientId=$it" },
-                clientName?.let { "clientName=${java.net.URLEncoder.encode(it, "UTF-8")}" }
+                clientName?.let { "clientName=${java.net.URLEncoder.encode(it, "UTF-8")}" },
+                initialPrompt?.takeIf { it.isNotBlank() }?.let {
+                    "initialPrompt=${java.net.URLEncoder.encode(it, "UTF-8")}"
+                },
+                initialDifficulty?.takeIf { it.isNotBlank() }?.let {
+                    "initialDifficulty=${java.net.URLEncoder.encode(it, "UTF-8")}"
+                }
             )
             return if (params.isNotEmpty()) "ai_workout_planner?${params.joinToString("&")}" else "ai_workout_planner"
         }
@@ -525,6 +549,33 @@ fun NavGraph(
     val drawerScope = rememberCoroutineScope()
     val appColors = LocalAppColors.current
 
+    var isFloatingAiPanelOpen by rememberSaveable { mutableStateOf(false) }
+    var floatingAiDraftPrompt by rememberSaveable { mutableStateOf("") }
+    val floatingAiChatViewModel: AiChatViewModel? = authenticatedGraphEntry?.let { hiltViewModel(it) }
+    val workoutBubbleViewModel: UnfinishedWorkoutBubbleViewModel? =
+        if (isInsideAuthenticatedGraph) hiltViewModel() else null
+    val workoutBubbleState = workoutBubbleViewModel?.state?.collectAsState()?.value
+
+    val showFloatingAiButton = FloatingAIAgentDefaults.shouldShowButton(
+        currentRoute = currentRoute,
+        isAuthenticated = authState?.authenticated == true
+    )
+
+    LaunchedEffect(authenticatedGraphEntry, authState?.authenticated) {
+        if (authenticatedGraphEntry == null || authState?.authenticated == false) {
+            isFloatingAiPanelOpen = false
+            floatingAiDraftPrompt = ""
+        }
+    }
+
+    LaunchedEffect(currentRoute) {
+        if (currentRoute?.startsWith("ai_chat") == true ||
+            currentRoute?.startsWith("ai_workout_planner") == true
+        ) {
+            isFloatingAiPanelOpen = false
+        }
+    }
+
     val navigateToTopLevelDestination: (String) -> Unit = remember(navController, topLevelRoutes) {
         { targetRoute ->
             val current = navController.currentBackStackEntry?.destination?.route
@@ -560,8 +611,52 @@ fun NavGraph(
     val toggleSidebar: () -> Unit = remember(drawerState, drawerScope) {
         {
             drawerScope.launch {
-                if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                if (drawerState.isOpen) drawerState.snapTo(DrawerValue.Closed) else drawerState.snapTo(DrawerValue.Open)
             }
+        }
+    }
+
+    val handleAgentAction: (AiAgentAction) -> Unit = remember(
+        navController,
+        navigateToTopLevelDestination,
+        rootContext,
+        authState?.authenticated,
+        isOnline
+    ) {
+        { action ->
+            when (
+                val resolution = AppNavigationRegistry.resolveAction(
+                    action = action,
+                    isAuthenticated = authState?.authenticated == true,
+                    isOnline = isOnline
+                )
+            ) {
+                is AppNavigationResolution.Allowed -> {
+                    isFloatingAiPanelOpen = false
+                    if (resolution.isTopLevelTab) {
+                        navigateToTopLevelDestination(resolution.route)
+                    } else if (navController.currentBackStackEntry?.destination?.route != resolution.route) {
+                        navController.navigate(resolution.route) { launchSingleTop = true }
+                    }
+                }
+                is AppNavigationResolution.Unavailable -> {
+                    Toast.makeText(rootContext, resolution.reason, Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val handleAppNavigation: (AiActionCard.AppNavigation) -> Unit = remember(handleAgentAction) {
+        { card ->
+            handleAgentAction(
+                AiAgentAction(
+                    type = "NAVIGATE",
+                    destination = card.destinationId,
+                    parameters = card.parameters,
+                    label = card.actionLabel,
+                    description = card.description
+                )
+            )
         }
     }
 
@@ -572,7 +667,7 @@ fun NavGraph(
     }
 
     BackHandler(enabled = canOpenSidebar && (drawerState.isOpen || drawerState.targetValue == DrawerValue.Open)) {
-        drawerScope.launch { drawerState.close() }
+        drawerScope.launch { drawerState.snapTo(DrawerValue.Closed) }
     }
 
     CompositionLocalProvider(
@@ -580,7 +675,7 @@ fun NavGraph(
     ) {
         ModalNavigationDrawer(
             drawerState = drawerState,
-            gesturesEnabled = canOpenSidebar && !isAdminRoute,
+            gesturesEnabled = canOpenSidebar && !isAdminRoute && !isFloatingAiPanelOpen,
             scrimColor = Color.Black.copy(alpha = if (appColors.isDark) 0.56f else 0.36f),
             drawerContent = {
                 ModalDrawerSheet(
@@ -602,7 +697,7 @@ fun NavGraph(
                             isAdmin = isAdmin,
                             coachingBadgeCount = coachingBadge,
                             onSelectDestination = { destination ->
-                                drawerScope.launch { drawerState.close() }
+                                drawerScope.launch { drawerState.snapTo(DrawerValue.Closed) }
                                 val targetRoute = destination.route
                                 val templateRoute = destination.matchRouteTemplate
                                 if (targetRoute != currentRoute && templateRoute != currentRoute) {
@@ -625,7 +720,7 @@ fun NavGraph(
                                 }
                             },
                             onClose = {
-                                drawerScope.launch { drawerState.close() }
+                                drawerScope.launch { drawerState.snapTo(DrawerValue.Closed) }
                             }
                         )
                     }
@@ -636,7 +731,11 @@ fun NavGraph(
         NavHost(
             navController = navController,
             startDestination = Screen.Splash.route,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier.fillMaxSize(),
+            enterTransition = { EnterTransition.None },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = { ExitTransition.None }
         ) {
             composable(Screen.Splash.route) {
                 val authViewModel: AuthViewModel = hiltViewModel()
@@ -1067,7 +1166,7 @@ fun NavGraph(
                         },
                         onMenuClick = {
                             drawerScope.launch {
-                                if (drawerState.isOpen) drawerState.close() else drawerState.open()
+                                if (drawerState.isOpen) drawerState.snapTo(DrawerValue.Closed) else drawerState.snapTo(DrawerValue.Open)
                             }
                         },
                         isSidebarOpen = isHomeRoute && drawerState.isOpen,
@@ -1145,6 +1244,16 @@ fun NavGraph(
                             type = NavType.StringType
                             nullable = true
                             defaultValue = null
+                        },
+                        navArgument("initialPrompt") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
+                        },
+                        navArgument("initialDifficulty") {
+                            type = NavType.StringType
+                            nullable = true
+                            defaultValue = null
                         }
                     )
                 ) { backStackEntry ->
@@ -1153,9 +1262,17 @@ fun NavGraph(
                     val clientName = backStackEntry.arguments?.getString("clientName")?.let {
                         java.net.URLDecoder.decode(it, "UTF-8")
                     }
+                    val initialPrompt = backStackEntry.arguments?.getString("initialPrompt")?.let {
+                        java.net.URLDecoder.decode(it, "UTF-8")
+                    }
+                    val initialDifficulty = backStackEntry.arguments?.getString("initialDifficulty")?.let {
+                        java.net.URLDecoder.decode(it, "UTF-8")
+                    }
                     AiWorkoutPlannerScreen(
                         clientId = clientId,
                         clientName = clientName,
+                        initialPrompt = initialPrompt,
+                        initialDifficulty = initialDifficulty,
                         onBackClick = { navController.popBackStack() },
                         onPlanCommitted = { committedPlan ->
                             navController.popBackStack()
@@ -1354,7 +1471,9 @@ fun NavGraph(
                         },
                         onOpenRecoveryDashboard = {
                             navController.navigate(Screen.Recovery.route)
-                        }
+                        },
+                        onNavigateToAppDestination = handleAppNavigation,
+                        onExecuteAgentAction = handleAgentAction
                     )
                 }
                 composable(
@@ -1744,6 +1863,68 @@ fun NavGraph(
                     }
                 },
                 modifier = Modifier.align(Alignment.BottomCenter)
+            )
+        }
+
+        val isWorkoutBubbleVisibleOnRoute = workoutBubbleState?.isVisible == true &&
+            currentRoute != null &&
+            !currentRoute.startsWith("workout_session") &&
+            !currentRoute.startsWith("workout_summary") &&
+            !currentRoute.startsWith("onboarding") &&
+            currentRoute != "splash" &&
+            !currentRoute.startsWith("auth") &&
+            !currentRoute.startsWith("password_reset") &&
+            currentRoute != "authenticated_entry"
+
+        val floatingAiBottomPadding = FloatingAIAgentDefaults.resolveBottomPadding(
+            showBottomBar = showBottomBar,
+            currentRoute = currentRoute,
+            isWorkoutBubbleVisible = isWorkoutBubbleVisibleOnRoute,
+            isWorkoutBubbleMinimized = workoutBubbleState?.isMinimized ?: true
+        )
+
+        FloatingAIAgentButton(
+            visible = showFloatingAiButton && !isFloatingAiPanelOpen && drawerState.isClosed,
+            bottomPadding = floatingAiBottomPadding,
+            onClick = {
+                if (!isOnline && floatingAiChatViewModel?.uiState?.value?.messages.isNullOrEmpty()) {
+                    Toast.makeText(rootContext, offlineFeatureMessage, Toast.LENGTH_SHORT).show()
+                }
+                isFloatingAiPanelOpen = true
+            },
+            modifier = Modifier.align(Alignment.BottomEnd)
+        )
+
+        if (floatingAiChatViewModel != null) {
+            FloatingAIAgentOverlay(
+                isOpen = isFloatingAiPanelOpen,
+                onDismiss = { isFloatingAiPanelOpen = false },
+                viewModel = floatingAiChatViewModel,
+                draftPrompt = floatingAiDraftPrompt,
+                onDraftPromptChange = { floatingAiDraftPrompt = it },
+                onViewPrsClick = {
+                    if (currentRoute != Screen.PersonalRecords.route) {
+                        navController.navigate(Screen.PersonalRecords.route) { launchSingleTop = true }
+                    }
+                },
+                onViewPlansClick = {
+                    navigateToTopLevelDestination(Screen.Training.route)
+                },
+                onViewProfileClick = {
+                    navigateToTopLevelDestination(Screen.Profile.route)
+                },
+                onOpenDeloadPreview = { adjustmentId ->
+                    navController.navigate(Screen.DeloadPreview.createRoute(adjustmentId)) {
+                        launchSingleTop = true
+                    }
+                },
+                onOpenRecoveryDashboard = {
+                    if (currentRoute != Screen.Recovery.route) {
+                        navController.navigate(Screen.Recovery.route) { launchSingleTop = true }
+                    }
+                },
+                onNavigateToAppDestination = handleAppNavigation,
+                onExecuteAgentAction = handleAgentAction
             )
         }
     }

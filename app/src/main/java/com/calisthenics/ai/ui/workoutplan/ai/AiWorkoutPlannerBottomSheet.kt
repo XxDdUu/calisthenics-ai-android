@@ -1,17 +1,5 @@
 package com.calisthenics.ai.ui.workoutplan.ai
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
-import androidx.compose.animation.core.RepeatMode
-import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.keyframes
-import androidx.compose.animation.core.rememberInfiniteTransition
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -152,6 +140,8 @@ import com.calisthenics.ai.ui.theme.Warning
 fun AiWorkoutPlannerScreen(
     clientId: Long? = null,
     clientName: String? = null,
+    initialPrompt: String? = null,
+    initialDifficulty: String? = null,
     onBackClick: () -> Unit,
     onPlanCommitted: (UserWorkoutPlan) -> Unit,
     viewModel: AiWorkoutPlannerViewModel = hiltViewModel()
@@ -166,8 +156,8 @@ fun AiWorkoutPlannerScreen(
         else -> uiState.errorMessage
     }
 
-    LaunchedEffect(clientId, clientName) {
-        viewModel.initialize(clientId, clientName)
+    LaunchedEffect(clientId, clientName, initialPrompt, initialDifficulty) {
+        viewModel.initialize(clientId, clientName, initialPrompt, initialDifficulty)
     }
 
     Scaffold(
@@ -572,28 +562,6 @@ private fun ChatComposer(
     val accentColor = Accent
     val borderColor = Border
 
-    // Single shared rotation with synchronized natural, irregular variable speed
-    val infiniteTransition = rememberInfiniteTransition(label = "copilot")
-    val sharedRotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = keyframes {
-                durationMillis = 4200
-                0f at 0 using FastOutSlowInEasing
-                0.38f at 1200 using FastOutSlowInEasing // swift burst
-                0.55f at 2200 using FastOutSlowInEasing // gentle slower cruise
-                0.82f at 3100 using FastOutSlowInEasing // acceleration sweep
-                1f at 4200 using FastOutSlowInEasing   // smooth arrival into loop
-            },
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "sharedRotation"
-    )
-    val fixedPhaseOffset = 0.5f // fixed 180° offset
-    val arc1Phase = sharedRotation
-    val arc2Phase = sharedRotation + fixedPhaseOffset
-
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -630,96 +598,16 @@ private fun ChatComposer(
             }
         }
 
-        // Single stationary composer container with border and animation drawn on top
+        // Stationary composer container with clean static border
         Box(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(color = Surface, shape = RoundedCornerShape(28.dp))
-                .drawWithContent {
-                    // 1. Draw child content (text field, icons, background)
-                    drawContent()
-
-                    // 2. Draw border layer on top so it is always visible and never obscured by background
-                    val strokePx = if (isGenerating) 2.5.dp.toPx() else 1.dp.toPx()
-                    val cornerPx = 28.dp.toPx()
-                    val inset = strokePx / 2f
-
-                    val rrPath = Path().apply {
-                        addRoundRect(
-                            RoundRect(
-                                left = inset,
-                                top = inset,
-                                right = size.width - inset,
-                                bottom = size.height - inset,
-                                radiusX = cornerPx,
-                                radiusY = cornerPx
-                            )
-                        )
-                    }
-
-                    if (!isGenerating) {
-                        // Static idle border
-                        drawPath(
-                            path = rrPath,
-                            color = borderColor,
-                            style = Stroke(width = strokePx)
-                        )
-                    } else {
-                        // Subtle base track while generating
-                        drawPath(
-                            path = rrPath,
-                            color = borderColor.copy(alpha = 0.35f),
-                            style = Stroke(width = 1.dp.toPx())
-                        )
-
-                        // Trace two independent animated gradient arcs along the rounded-rect perimeter
-                        val pm = PathMeasure()
-                        pm.setPath(rrPath, forceClosed = true)
-                        val totalLength = pm.length
-
-                        if (totalLength > 0f) {
-                            val arcLength = totalLength * 0.22f // each arc spans ~22% of perimeter
-                            val slices = 20 // gradient segments for smooth fade from tail to head
-
-                            fun drawGlowingArc(phase: Float) {
-                                val normPhase = ((phase % 1f) + 1f) % 1f
-                                val startDist = normPhase * totalLength
-                                val sliceLength = arcLength / slices
-                                val slicePath = Path()
-
-                                for (s in 0 until slices) {
-                                    val t = (s + 1).toFloat() / slices // 0..1 from tail to head
-                                    val alpha = (t * t).coerceIn(0.02f, 1f) // smooth quadratic gradient leading to head
-
-                                    val d1 = (startDist + s * sliceLength) % totalLength
-                                    val d2 = (startDist + (s + 1) * sliceLength) % totalLength
-
-                                    slicePath.reset()
-                                    if (d1 < d2) {
-                                        pm.getSegment(d1, d2, slicePath, true)
-                                    } else {
-                                        // Wraps around the path boundary
-                                        pm.getSegment(d1, totalLength, slicePath, true)
-                                        pm.getSegment(0f, d2, slicePath, false)
-                                    }
-
-                                    drawPath(
-                                        path = slicePath,
-                                        color = accentColor.copy(alpha = alpha),
-                                        style = Stroke(
-                                            width = strokePx,
-                                            cap = if (s == slices - 1) StrokeCap.Round else StrokeCap.Butt
-                                        )
-                                    )
-                                }
-                            }
-
-                            // Arc 1 & Arc 2: perfectly synchronized with fixed 180° offset
-                            drawGlowingArc(arc1Phase)
-                            drawGlowingArc(arc2Phase)
-                        }
-                    }
-                }
+                .border(
+                    width = if (isGenerating) 1.5.dp else 1.dp,
+                    color = if (isGenerating) accentColor else borderColor,
+                    shape = RoundedCornerShape(28.dp)
+                )
                 .padding(horizontal = 16.dp, vertical = 6.dp)
         ) {
             Row(
@@ -902,17 +790,6 @@ private fun AiStatusRow(generationStatus: GenerationStatus) {
 
     if (statusText.isBlank()) return
 
-    val infiniteTransition = rememberInfiniteTransition(label = "pulse")
-    val alpha by infiniteTransition.animateFloat(
-        initialValue = 0.3f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(800, easing = LinearEasing),
-            repeatMode = RepeatMode.Reverse
-        ),
-        label = "alpha"
-    )
-
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -924,7 +801,7 @@ private fun AiStatusRow(generationStatus: GenerationStatus) {
             modifier = Modifier
                 .size(8.dp)
                 .clip(CircleShape)
-                .background(Accent.copy(alpha = alpha))
+                .background(Accent)
         )
         Text(
             text = statusText,
@@ -1374,18 +1251,8 @@ private fun RevealableItem(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit
 ) {
-    if (isAlreadyRevealed) {
-        if (visible) {
-            Box(modifier = modifier) {
-                content()
-            }
-        }
-    } else {
-        AnimatedVisibility(
-            visible = visible,
-            enter = fadeIn(tween(40)) + slideInVertically(initialOffsetY = { 12 }, animationSpec = tween(40)),
-            modifier = modifier
-        ) {
+    if (visible) {
+        Box(modifier = modifier) {
             content()
         }
     }
@@ -1945,14 +1812,10 @@ private fun PreviewStepContent(
     }
 
     // Sticky Day Navigation Filter Chips (Appears on top only when scrolling down past the original bar)
-    AnimatedVisibility(
-        visible = isStickyVisible && (currentStep > allRevealItems.indexOf(PlanRevealItem.PlanIntro) || isRevealed),
-        enter = fadeIn(tween(120)),
-        exit = fadeOut(tween(120)),
-        modifier = Modifier.align(Alignment.TopCenter)
-    ) {
+    if (isStickyVisible && (currentStep > allRevealItems.indexOf(PlanRevealItem.PlanIntro) || isRevealed)) {
         Box(
             modifier = Modifier
+                .align(Alignment.TopCenter)
                 .fillMaxWidth()
                 .background(Ink)
                 .padding(bottom = 6.dp)

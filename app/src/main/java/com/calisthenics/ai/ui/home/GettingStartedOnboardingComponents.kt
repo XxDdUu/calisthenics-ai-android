@@ -1,13 +1,5 @@
 package com.calisthenics.ai.ui.home
 
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -193,17 +185,14 @@ fun GettingStartedOnboardingHost(
         )
     }
 
-    AnimatedVisibility(
-        visible = shouldShowBanner,
-        enter = fadeIn(animationSpec = tween(300)) + expandVertically(animationSpec = tween(300)),
-        exit = fadeOut(animationSpec = tween(250)) + shrinkVertically(animationSpec = tween(250)),
-        modifier = modifier
-    ) {
-        GettingStartedCompactBanner(
-            program = program,
-            onViewProgram = onViewProgram,
-            onDismiss = onDismissBanner
-        )
+    if (shouldShowBanner) {
+        Box(modifier = modifier) {
+            GettingStartedCompactBanner(
+                program = program,
+                onViewProgram = onViewProgram,
+                onDismiss = onDismissBanner
+            )
+        }
     }
 }
 

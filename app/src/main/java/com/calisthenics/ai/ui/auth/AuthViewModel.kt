@@ -167,11 +167,11 @@ class AuthViewModel @Inject constructor(
         _state.update { it.copy(loading = false) }
     }
 
-    fun loginWithGoogle(idToken: String, requestId: String = "") {
-        loginWithFirebase(idToken, requestId)
+    fun loginWithGoogle(idToken: String, requestId: String = "", email: String? = null) {
+        loginWithFirebase(idToken, requestId, email)
     }
 
-    fun loginWithFirebase(idToken: String, requestId: String = "") {
+    fun loginWithFirebase(idToken: String, requestId: String = "", email: String? = null) {
         viewModelScope.launch {
             Log.d(TAG, "[$requestId] BACKEND_FIREBASE_REQUEST_STARTED")
             _state.update { it.copy(loading = true, error = null, authState = AuthState.Loading) }
@@ -191,6 +191,33 @@ class AuthViewModel @Inject constructor(
                     Log.e(TAG, "[$requestId] BACKEND_RESPONSE_ERROR (httpStatus=$httpStatus, message=${error.message})", error)
                     Log.d(TAG, "[$requestId] SIGN_IN_FINISHED (status=Error)")
                     val msg = AuthErrorMapper.message(error)
+                    _state.value = AuthUiState(
+                        authState = AuthState.Error(msg),
+                        authenticated = false,
+                        error = msg,
+                        savedAccounts = repository.getSavedAccounts()
+                    )
+                }
+        }
+    }
+
+    fun loginWithGoogleTokenFallback(googleIdToken: String, requestId: String = "") {
+        viewModelScope.launch {
+            Log.d(TAG, "[$requestId] BACKEND_GOOGLE_FALLBACK_STARTED")
+            _state.update { it.copy(loading = true, error = null, authState = AuthState.Loading) }
+            repository.loginWithGoogle(googleIdToken)
+                .onSuccess { token ->
+                    Log.d(TAG, "[$requestId] BACKEND_GOOGLE_FALLBACK_SUCCESS (userId=${token.userId})")
+                    _state.value = AuthUiState(
+                        authState = AuthState.Authenticated(token.userId, token.role, token.email),
+                        authenticated = true,
+                        role = token.role,
+                        savedAccounts = repository.getSavedAccounts()
+                    )
+                }
+                .onFailure { error ->
+                    val msg = AuthErrorMapper.message(error)
+                    Log.e(TAG, "[$requestId] BACKEND_GOOGLE_FALLBACK_ERROR: $msg", error)
                     _state.value = AuthUiState(
                         authState = AuthState.Error(msg),
                         authenticated = false,

@@ -1,7 +1,6 @@
 package com.calisthenics.ai.ui.progression
 
 import com.calisthenics.ai.R
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -567,7 +566,7 @@ private fun CollapsibleProgressionLevelSection(
                 )
             }
 
-            AnimatedVisibility(visible = !isCollapsed) {
+            if (!isCollapsed) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -629,7 +628,7 @@ private fun CollapsibleRelatedExercisesCard(
                     contentDescription = "Toggle supporting exercises"
                 )
             }
-            AnimatedVisibility(visible = isExpanded) {
+            if (isExpanded) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()

@@ -61,6 +61,12 @@ class AuthRepositoryImpl @Inject constructor(
         }
     }
 
+    override suspend fun linkFirebaseWithPassword(idToken: String, password: String): Result<AuthToken> {
+        return runCatching {
+            persistAuthResponse(remoteAuthDataSource.linkFirebaseWithPassword(idToken, password))
+        }
+    }
+
     override suspend fun loginWithGoogle(idToken: String): Result<AuthToken> {
         return runCatching {
             persistAuthResponse(remoteAuthDataSource.authenticateWithGoogle(idToken))

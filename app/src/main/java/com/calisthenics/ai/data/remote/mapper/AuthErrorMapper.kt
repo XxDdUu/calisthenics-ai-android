@@ -43,6 +43,8 @@ object AuthErrorMapper {
         else -> GENERIC_ERROR_MESSAGE
     }
 
+    fun errorCode(error: Throwable): String? = (error as? HttpException)?.let { parseErrorBody(it).code }
+
     fun passwordResetMessage(error: Throwable): String = when (error) {
         is HttpException -> resetHttpErrorMessage(error)
         is IOException -> NETWORK_ERROR_MESSAGE

@@ -267,11 +267,24 @@ class AuthViewModelTest {
         assertTrue(viewModel.state.value.otpError != null)
     }
 
+    @Test fun googleTokenFallbackAuthenticatesWithoutPasswordPrompt() = runTest {
+        val viewModel = AuthViewModel(repository)
+        viewModel.loginWithGoogleTokenFallback("raw-google-id-token", "req-fallback")
+        advanceUntilIdle()
+
+        assertEquals(1, repository.googleLoginCalls)
+        assertTrue(viewModel.state.value.authenticated)
+        assertEquals(null, viewModel.state.value.error)
+    }
+
     private class FakeAuthRepository : AuthRepository {
         var loginCalls = 0
         var googleLoginCalls = 0
         var firebaseLoginCalls = 0
         var lastFirebaseToken: String? = null
+        var linkFirebaseCalls = 0
+        var lastLinkFirebaseToken: String? = null
+        var lastLinkPassword: String? = null
         var deactivateSessionCalls = 0
         var clearAuthCalls = 0
         var registerCalls = 0
@@ -280,6 +293,7 @@ class AuthViewModelTest {
         var loginResult: Result<AuthToken>? = null
         var googleLoginResult: Result<AuthToken>? = null
         var firebaseLoginResult: Result<AuthToken>? = null
+        var linkFirebaseResult: Result<AuthToken>? = null
         var registerResult: Result<RegistrationInitiation>? = null
         var verifyRegistrationOtpResult: Result<AuthToken>? = null
         var resendRegistrationOtpResult: Result<RegistrationInitiation>? = null
@@ -294,6 +308,13 @@ class AuthViewModelTest {
             firebaseLoginCalls++
             lastFirebaseToken = idToken
             return firebaseLoginResult ?: Result.success(AuthToken("access", "refresh", 1, "firebase@example.com", "Athlete"))
+        }
+
+        override suspend fun linkFirebaseWithPassword(idToken: String, password: String): Result<AuthToken> {
+            linkFirebaseCalls++
+            lastLinkFirebaseToken = idToken
+            lastLinkPassword = password
+            return linkFirebaseResult ?: Result.success(AuthToken("access", "refresh", 1, "athlete@example.com", "Athlete"))
         }
 
         override suspend fun loginWithGoogle(idToken: String): Result<AuthToken> {

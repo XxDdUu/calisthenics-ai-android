@@ -20,6 +20,14 @@ data class AiConversationDetailDto(
     @SerializedName("updatedAt") val updatedAt: String? = null
 )
 
+data class AiAgentActionDto(
+    @SerializedName("type") val type: String? = null,
+    @SerializedName("destination") val destination: String? = null,
+    @SerializedName("parameters") val parameters: Map<String, String>? = null,
+    @SerializedName("label") val label: String? = null,
+    @SerializedName("description") val description: String? = null
+)
+
 data class AiMessageDto(
     @SerializedName("id") val id: Long,
     @SerializedName("conversationId") val conversationId: Long,
@@ -27,7 +35,8 @@ data class AiMessageDto(
     @SerializedName("content") val content: String,
     @SerializedName("intent") val intent: String? = null,
     @SerializedName("metadata") val metadata: String? = null,
-    @SerializedName("createdAt") val createdAt: String? = null
+    @SerializedName("createdAt") val createdAt: String? = null,
+    @SerializedName("actions") val actions: List<AiAgentActionDto>? = null
 )
 
 data class SendAiMessageRequestDto(

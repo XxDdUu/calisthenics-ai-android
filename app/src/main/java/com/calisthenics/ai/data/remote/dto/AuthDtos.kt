@@ -43,6 +43,11 @@ data class FirebaseLoginRequestDto(
     @SerializedName("idToken") val idToken: String
 )
 
+data class LinkFirebaseWithPasswordRequestDto(
+    @SerializedName("idToken") val idToken: String,
+    @SerializedName("password") val password: String
+)
+
 data class AuthResponseDto(
     @SerializedName("accessToken") val accessToken: String,
     @SerializedName("refreshToken") val refreshToken: String,

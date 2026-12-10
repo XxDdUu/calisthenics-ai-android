@@ -2,9 +2,6 @@ package com.calisthenics.ai.ui.workoutsession
 
 import com.calisthenics.ai.R
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable

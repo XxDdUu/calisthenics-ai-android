@@ -88,8 +88,6 @@ import com.calisthenics.ai.domain.model.WorkoutDayOfWeek
 import com.calisthenics.ai.domain.model.WorkoutSession
 import com.calisthenics.ai.domain.model.WorkoutSource
 import com.calisthenics.ai.ui.media.ExerciseMediaBorder
-import com.calisthenics.ai.ui.media.ExerciseMediaPreview
-import com.calisthenics.ai.ui.media.ExerciseStoryViewer
 import com.calisthenics.ai.ui.home.preferredMedia
 import com.calisthenics.ai.ui.home.resolveWorkoutMedia
 import coil.compose.AsyncImage
@@ -1209,8 +1207,6 @@ private fun WeeklyWorkoutDayCard(
 
 @Composable
 private fun ExerciseCard(exercise: UserWorkoutPlanExercise) {
-    var storyStartIndex by rememberSaveable(exercise.id) { mutableStateOf<Int?>(null) }
-
     ExerciseMediaBorder(
         hasMedia = exercise.exercise.mediaItems.isNotEmpty(),
         modifier = Modifier.fillMaxWidth(),
@@ -1241,22 +1237,8 @@ private fun ExerciseCard(exercise: UserWorkoutPlanExercise) {
                         }
                     }
                 }
-                if (exercise.exercise.mediaItems.isNotEmpty()) {
-                    ExerciseMediaPreview(
-                        mediaItems = exercise.exercise.mediaItems,
-                        onMediaClick = { storyStartIndex = it }
-                    )
-                }
             }
         }
-    }
-
-    storyStartIndex?.let { index ->
-        ExerciseStoryViewer(
-            mediaItems = exercise.exercise.mediaItems,
-            initialIndex = index,
-            onDismiss = { storyStartIndex = null }
-        )
     }
 }
 

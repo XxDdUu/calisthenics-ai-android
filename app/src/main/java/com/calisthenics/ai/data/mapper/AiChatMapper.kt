@@ -1,5 +1,6 @@
 package com.calisthenics.ai.data.mapper
 
+import com.calisthenics.ai.data.remote.dto.AiAgentActionDto
 import com.calisthenics.ai.data.remote.dto.AiConversationDetailDto
 import com.calisthenics.ai.data.remote.dto.AiConversationSummaryDto
 import com.calisthenics.ai.data.remote.dto.AiMessageDto
@@ -10,6 +11,7 @@ import com.calisthenics.ai.data.remote.dto.WorkoutPlanChangePreviewDto
 import com.calisthenics.ai.data.remote.dto.WorkoutPlanPreviewDayDiffDto
 import com.calisthenics.ai.data.remote.dto.WorkoutPlanPreviewItemDto
 import com.calisthenics.ai.domain.model.AiActionCard
+import com.calisthenics.ai.domain.model.AiAgentAction
 import com.calisthenics.ai.domain.model.AiConversationDetail
 import com.calisthenics.ai.domain.model.AiConversationSummary
 import com.calisthenics.ai.domain.model.AiMessage
@@ -50,8 +52,50 @@ fun AiConversationDetailDto.toDomain(): AiConversationDetail {
     )
 }
 
+fun AiAgentActionDto.toDomain(): AiAgentAction? {
+    val resolvedType = type?.trim()?.takeIf { it.isNotBlank() } ?: "NAVIGATE"
+    val resolvedDestination = destination?.trim()?.takeIf { it.isNotBlank() } ?: return null
+    val cleanedParams = linkedMapOf<String, String>()
+    parameters?.forEach { (k, v) ->
+        val key = k.trim()
+        val value = v.trim()
+        if (key.isNotBlank() && value.isNotBlank()) {
+            cleanedParams[key] = value
+        }
+    }
+    return AiAgentAction(
+        type = resolvedType,
+        destination = resolvedDestination,
+        parameters = cleanedParams,
+        label = label?.trim()?.takeIf { it.isNotBlank() } ?: "Open",
+        description = description?.trim().orEmpty()
+    )
+}
+
 fun AiMessageDto.toDomain(): AiMessage {
     val parsedCard = parseActionCard(metadata)
+    val mappedDtoActions = actions.orEmpty().mapNotNull { it.toDomain() }
+    val resolvedActions = when {
+        mappedDtoActions.isNotEmpty() -> mappedDtoActions
+        else -> {
+            val fromMetadata = parseAgentActions(metadata)
+            if (fromMetadata.isNotEmpty()) {
+                fromMetadata
+            } else if (parsedCard is AiActionCard.AppNavigation) {
+                listOf(
+                    AiAgentAction(
+                        type = "NAVIGATE",
+                        destination = parsedCard.destinationId,
+                        parameters = parsedCard.parameters,
+                        label = parsedCard.actionLabel,
+                        description = parsedCard.description
+                    )
+                )
+            } else {
+                emptyList()
+            }
+        }
+    }
     return AiMessage(
         id = id,
         conversationId = conversationId,
@@ -60,8 +104,42 @@ fun AiMessageDto.toDomain(): AiMessage {
         intent = intent,
         metadata = metadata,
         actionCard = parsedCard,
+        actions = resolvedActions,
         createdAt = createdAt
     )
+}
+
+internal fun parseAgentActions(metadata: String?): List<AiAgentAction> {
+    if (metadata.isNullOrBlank()) return emptyList()
+    return try {
+        val parsed = JsonParser.parseString(metadata)
+        if (!parsed.isJsonObject) return emptyList()
+        val root = parsed.asJsonObject
+        val actionsEl = root.get("actions") ?: return emptyList()
+        if (!actionsEl.isJsonArray) return emptyList()
+        actionsEl.asJsonArray.mapNotNull { el ->
+            if (!el.isJsonObject) return@mapNotNull null
+            val obj = el.asJsonObject
+            val destination = obj.optString("destination")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
+            val type = obj.optString("type")?.takeIf { it.isNotBlank() } ?: "NAVIGATE"
+            val paramsMap = linkedMapOf<String, String>()
+            obj.optObject("parameters")?.entrySet()?.forEach { (key, value) ->
+                if (!value.isJsonNull && value.isJsonPrimitive) {
+                    val str = value.asString.trim()
+                    if (str.isNotBlank()) paramsMap[key] = str
+                }
+            }
+            AiAgentAction(
+                type = type,
+                destination = destination,
+                parameters = paramsMap,
+                label = obj.optString("label")?.takeIf { it.isNotBlank() } ?: "Open",
+                description = obj.optString("description").orEmpty()
+            )
+        }
+    } catch (_: Exception) {
+        emptyList()
+    }
 }
 
 fun ExercisePrescriptionValuesDto.toDomain(): ExercisePrescriptionValues {
@@ -209,6 +287,24 @@ internal fun parseActionCard(metadata: String?): AiActionCard? {
                 AiActionCard.WorkoutPlanChangePreviewCard(domain)
             }
             "RECOVERY_CARD" -> parseRecoveryCard(root)
+            "APP_NAVIGATION" -> {
+                val destination = root.optString("destination")?.takeIf { it.isNotBlank() } ?: return null
+                val paramsObj = root.optObject("parameters")
+                val paramsMap = linkedMapOf<String, String>()
+                paramsObj?.entrySet()?.forEach { (key, value) ->
+                    if (!value.isJsonNull && value.isJsonPrimitive) {
+                        val str = value.asString.trim()
+                        if (str.isNotBlank()) paramsMap[key] = str
+                    }
+                }
+                AiActionCard.AppNavigation(
+                    destinationId = destination,
+                    title = root.optString("title")?.takeIf { it.isNotBlank() } ?: destination,
+                    description = root.optString("description").orEmpty(),
+                    actionLabel = root.optString("actionLabel")?.takeIf { it.isNotBlank() } ?: "Open",
+                    parameters = paramsMap
+                )
+            }
             "WORKOUT_PLAN_PREVIEW_CANCELLED" -> {
                 AiActionCard.WorkoutPlanPreviewCancelled(
                     previewId = root.optString("previewId"),

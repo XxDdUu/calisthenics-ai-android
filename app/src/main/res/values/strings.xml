@@ -1467,4 +1467,12 @@
     <string name="nav_recovery">Recovery &amp; Deload</string>
     <string name="recovery_checkin_title">Daily Recovery Check-in</string>
     <string name="recovery_deload_preview_title">Deload Plan Preview</string>
+
+    <!-- Floating AI Agent -->
+    <string name="floating_ai_agent_content_desc">Open AI Training Coach</string>
+    <string name="floating_ai_panel_expand">Expand AI Assistant</string>
+    <string name="floating_ai_panel_collapse">Collapse AI Assistant</string>
+    <string name="floating_ai_panel_close">Close AI Assistant</string>
+    <string name="floating_ai_new_chat">New Chat</string>
+    <string name="floating_ai_history">Conversation History</string>
 </resources>
